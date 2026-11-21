@@ -2,6 +2,8 @@
 
 Color accessibility and palette tooling for the [sprezzature](https://sprezzature.ai/) stack: contrast measured against WCAG (Web Content Accessibility Guidelines, the international rulebook that says, for example, how dark text must be against its background), colors adjusted in OKLCH (OK Lightness Chroma Hue, a color model in which raising lightness by 0.1 looks like the same brightening whatever the hue).
 
+Drop a [⭐️](https://github.com/warith-harchaoui/sprezzature-colors) on GitHub if my help deserves it.
+
 ## How it works
 
 ![Flow diagram. At the top, a palette or an image feeds two lanes. The left lane audits: it composites any translucent colour, measures the WCAG contrast ratio of every pair, and simulates the three colour-vision deficiencies, returning a pass or fail per pair. The right lane makes: it holds hue and saturation fixed, walks the OKLCH lightness axis, and levels the whole palette, returning the nearest passing colour and a Tailwind configuration. Both meet in one outcome, a palette that survives a cheap screen, bright sunlight and a grayscale printer.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-colors/main/assets/how-it-works.svg)

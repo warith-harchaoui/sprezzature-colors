@@ -45,6 +45,8 @@ Shell completion:
 
 Run `sprezzature-colors tools` to see which tools are ready to run on this
 machine.
+
+⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-colors
 """
 
 

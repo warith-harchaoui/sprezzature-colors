@@ -2,6 +2,8 @@
 
 Outils d'accessibilité des couleurs et d'export de palette pour la suite [sprezzature](https://sprezzature.ai/) : le contraste mesuré selon les WCAG (*Web Content Accessibility Guidelines*, la norme internationale qui dit par exemple à quel point un texte doit trancher sur son fond), les couleurs ajustées en OKLCH (*OK Lightness Chroma Hue*, un modèle de couleur où éclaircir de 0,1 se voit autant quelle que soit la teinte).
 
+Laissez une [⭐️](https://github.com/warith-harchaoui/sprezzature-colors) sur GitHub si mon aide le mérite.
+
 ## Comment ça marche
 
 ![Schéma de flux. En haut, une palette ou une image alimente deux voies. La voie de gauche contrôle : elle compose les couleurs translucides, mesure le rapport de contraste WCAG de chaque paire, et simule les trois déficiences de la vision des couleurs, puis rend un verdict par paire. La voie de droite fabrique : elle fige la teinte et la saturation, parcourt l'axe de clarté OKLCH, et nivelle toute la palette, puis rend la couleur conforme la plus proche et une configuration Tailwind. Les deux se rejoignent en un seul résultat, une palette qui survit à un écran bon marché, au plein soleil et à une imprimante en noir et blanc.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-colors/main/assets/comment-ca-marche.svg)
