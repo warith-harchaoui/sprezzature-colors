@@ -31,7 +31,7 @@ import sys
 import click
 
 from sprezzature_colors._skill import skill_command
-from sprezzature_colors._tools import TOOLS, missing_extra_message
+from sprezzature_colors._tools import QUESTIONS, TOOLS, missing_extra_message
 
 #: Shown under the command list. Completion is click's, and worth saying out
 #: loud: a four-tool front door is exactly where tab completion pays off, and
@@ -80,6 +80,8 @@ def list_tools() -> None:
         ready = importlib.util.find_spec(f"sprezzature_colors_scripts.{module_name}") is not None
         mark = "ready" if ready else "unavailable"
         click.echo(f"  {name:<{width}}  {mark:<14}  {first_sentence(summary)}")
+    for name, summary in QUESTIONS.items():
+        click.echo(f"  {name:<{width}}  {'ready':<14}  {summary}")
 
 
 def first_sentence(text: str) -> str:
@@ -139,6 +141,158 @@ def _attach(name: str, module_name: str, extra: str, summary: str) -> None:
 
 for _tool, (_module_name, _extra, _summary) in TOOLS.items():
     _attach(_tool, _module_name, _extra, _summary)
+
+
+# ── The single-colour questions ───────────────────────────────────────────
+#
+# The same answers as the HTTP routes and MCP tools of the same purpose, through
+# the same library calls and with the same defaults. A colour is a palette name
+# or any CSS colour (sprezzature_colors.resolve_color). Exit 2 is a colour that
+# could not be read, as on every tool here.
+
+_FORMAT = click.option(
+    "--format", "fmt", type=click.Choice(["text", "json"]), default="text", show_default=True,
+    help="Output format.",
+)
+
+
+def _resolved(value: str) -> str:
+    """Resolve a colour, or stop with exit 2 and the reason."""
+    from sprezzature_colors import resolve_color
+
+    try:
+        return resolve_color(value)
+    except ValueError as exc:
+        click.echo(f"sprezzature-colors: {exc}.", err=True)
+        raise SystemExit(2) from exc
+
+
+def _emit_json(payload: object) -> None:
+    """Print ``payload`` as indented JSON."""
+    import json
+
+    click.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+
+
+@main.command("check", help=QUESTIONS["check"] + " Exit 0 when it passes, 1 when it fails.")
+@click.argument("foreground")
+@click.argument("background")
+@click.option("--level", type=click.Choice(["AA", "AAA"]), default="AA", show_default=True,
+              help="WCAG conformance level.")
+@click.option("--size", type=click.Choice(["normal", "large"]), default="normal",
+              show_default=True, help="Text size band; large is 18 pt, or 14 pt bold.")
+@_FORMAT
+def check(foreground: str, background: str, level: str, size: str, fmt: str) -> None:
+    """Check one pair."""
+    from sprezzature_colors import WCAG_THRESHOLDS, contrast_ratio_hex, meets_wcag
+
+    fg, bg = _resolved(foreground), _resolved(background)
+    ratio = contrast_ratio_hex(fg, bg)
+    passes = meets_wcag(fg, bg, level=level, size=size)
+    required = WCAG_THRESHOLDS[(level, size)]
+    if fmt == "json":
+        _emit_json({"foreground": fg, "background": bg, "ratio": round(ratio, 2),
+                    "level": level, "size": size, "required": required, "passes": passes})
+    else:
+        verdict = "passes" if passes else "fails"
+        click.echo(f"{fg} on {bg}: {ratio:.2f}:1, {verdict} {level} {size} ({required}:1)")
+    raise SystemExit(0 if passes else 1)
+
+
+@main.command("simulate", help=QUESTIONS["simulate"])
+@click.argument("colors", nargs=-1, required=True)
+@click.option("--kinds", default="protanopia,deuteranopia,tritanopia", show_default=True,
+              help="Comma-separated deficiencies, or prot, deut, trit.")
+@_FORMAT
+def simulate(colors: tuple[str, ...], kinds: str, fmt: str) -> None:
+    """Simulate colours."""
+    from sprezzature_colors_scripts.simulate_cvd import parse_types
+
+    from sprezzature_colors import CVD_MATRICES, parse_hex, rgb_to_hex, simulate_pixel
+
+    try:
+        chosen = parse_types(kinds)
+    except ValueError as exc:
+        raise click.BadParameter(str(exc), param_hint="--kinds") from exc
+    rows: list[tuple[str, dict[str, str]]] = []
+    for raw in colors:
+        hexv = _resolved(raw)
+        rgb = parse_hex(hexv)
+        rows.append((hexv, {k: rgb_to_hex(simulate_pixel(rgb, CVD_MATRICES[k])) for k in chosen}))
+    if fmt == "json":
+        _emit_json({"results": [{"input": h, "simulated": s} for h, s in rows]})
+        return
+    for hexv, simulated in rows:
+        sims = "  ".join(f"{k} {v}" for k, v in simulated.items())
+        click.echo(f"{hexv}  {sims}")
+
+
+@main.command("adjust", help=QUESTIONS["adjust"])
+@click.argument("colors", nargs=-1, required=True)
+@click.option("--amount", type=click.FloatRange(-1.0, 1.0), default=0.1, show_default=True,
+              help="OKLCH lightness step; positive lightens, negative darkens.")
+@_FORMAT
+def adjust(colors: tuple[str, ...], amount: float, fmt: str) -> None:
+    """Lighten or darken colours."""
+    from sprezzature_colors import darken, lighten
+
+    move = lighten if amount >= 0 else darken
+    results = [{"input": (c := _resolved(raw)), "adjusted": move(c, abs(amount))}
+               for raw in colors]
+    if fmt == "json":
+        _emit_json({"results": results})
+        return
+    for r in results:
+        click.echo(f"{r['input']} -> {r['adjusted']}")
+
+
+@main.command("palette", help=QUESTIONS["palette"])
+@click.option("--theme", type=click.Choice(["corporate", "academic", "print"]),
+              default="corporate", show_default=True, help="Which palette.")
+@_FORMAT
+def palette(theme: str, fmt: str) -> None:
+    """Print a palette."""
+    from sprezzature_colors.api import palette as palette_route
+
+    body = palette_route(theme)  # type: ignore[arg-type]
+    if fmt == "json":
+        _emit_json(body)
+        return
+    for row in body["colors"]:
+        click.echo(f"{row['Base']:<10} {row['Hexcode']}  light {row['LightHex'] or '-':<8} "
+                   f"{row['Emotion']}")
+
+
+@main.command("psychology", help=QUESTIONS["psychology"] + " Exit 1 when it has no entry.")
+@click.argument("color")
+@_FORMAT
+def psychology(color: str, fmt: str) -> None:
+    """Look up a colour's associations."""
+    from sprezzature_colors import psychology_for
+
+    found = psychology_for(_resolved(color))
+    if found is None:
+        click.echo(f"sprezzature-colors: no psychology entry for {color!r}.", err=True)
+        raise SystemExit(1)
+    if fmt == "json":
+        _emit_json({"color": color, "associations": found})
+        return
+    click.echo(f"positive: {', '.join(found['positive'])}")
+    click.echo(f"negative: {', '.join(found['negative'])}")
+
+
+@main.command("concepts", help=QUESTIONS["concepts"])
+@click.argument("keyword")
+@_FORMAT
+def concepts(keyword: str, fmt: str) -> None:
+    """Search the concept keywords."""
+    from sprezzature_colors import concept_search
+
+    found = concept_search(keyword)
+    if fmt == "json":
+        _emit_json({"keyword": keyword, "colors": found})
+        return
+    click.echo("\n".join(found) if found else f"no palette colour carries {keyword!r}")
 
 
 # The skill this package ships, one sub-command away: `sprezzature-colors skill --install`.

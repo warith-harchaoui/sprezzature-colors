@@ -75,3 +75,22 @@ def missing_extra_message(tool: str, extra: str, exc: Exception) -> str:
         f"    pip install sprezzature-colors\n"
         f"  ({exc})\n"
     )
+
+
+#: The single-colour questions, answered by the library directly rather than
+#: by a tool module: command name -> summary. Each one is an HTTP route and an
+#: MCP tool too (the operation id in brackets), with the same defaults; before
+#: 2026-12-10 they were reachable over HTTP and MCP only.
+QUESTIONS: dict[str, str] = {
+    "check": "Contrast ratio and WCAG verdict for one foreground on one "
+    "background [check_contrast].",
+    "simulate": "How colours look with protanopia, deuteranopia and tritanopia "
+    "[simulate_color_blindness].",
+    "adjust": "Lighten (positive amount) or darken (negative) colours on the "
+    "OKLCH lightness axis [adjust_lightness].",
+    "palette": "One of the three palettes of deraison.ai/colors, one row per "
+    "colour [get_palette].",
+    "psychology": "What a colour is conventionally associated with "
+    "[get_color_psychology].",
+    "concepts": "Which palette colours carry a concept keyword [search_concepts].",
+}

@@ -29,7 +29,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from sprezzature_colors._tools import TOOLS, missing_extra_message
+from sprezzature_colors._tools import QUESTIONS, TOOLS, missing_extra_message
 from sprezzature_colors.cli import main
 
 DISTRIBUTION = "sprezzature-colors"
@@ -124,9 +124,11 @@ def test_the_command_list_is_the_table() -> None:
     """The group's sub-commands are the catalogue, no more and no less.
 
     ``skill`` is the one sub-command that is not a tool: it installs the skill
-    this package ships, and is the same command in all ten bricks.
+    this package ships, and is the same command in all ten bricks. The
+    single-colour questions (``check``, ``simulate``...) are the second table,
+    :data:`QUESTIONS`, one per HTTP route of the same purpose.
     """
-    assert _subcommands() - {"skill"} == set(TOOLS)
+    assert _subcommands() - {"skill"} == set(TOOLS) | set(QUESTIONS)
 
 
 def test_every_tool_names_a_module_that_exists() -> None:

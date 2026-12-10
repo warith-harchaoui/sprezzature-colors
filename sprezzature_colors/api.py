@@ -19,9 +19,17 @@ What ships here
 - ``POST /v1/adjust``: lighten or darken, in perceptual OKLab space.
 - ``GET  /v1/psychology/{color}``: what a colour is associated with.
 - ``GET  /v1/concepts?keyword=``: which palette colours carry a concept.
+- ``POST /v1/audit``: a whole palette of roles audited, with suggested fixes.
+- ``POST /v1/levels``: a palette remapped to an accessibility level.
+- ``GET  /v1/tailwind``: a palette as a Tailwind configuration.
+- ``POST /v1/cvd-image``: an image as a colour-blind viewer sees it.
 
-Why these seven
----------------
+The last four are the command-line tools (``contrast``, ``levels``,
+``palette-to-tailwind``, ``cvd``) with the same options and the same
+defaults, so no capability is reachable from one surface only.
+
+Why these
+---------
 They are the questions a design review actually asks, and each one has a
 defensible answer rather than an opinion: a contrast ratio is a number the
 WCAG standard defines, a CVD simulation is a published matrix, and the
@@ -54,6 +62,9 @@ Author
 
 from __future__ import annotations
 
+import base64
+import binascii
+import io
 from typing import Literal
 
 try:
@@ -71,17 +82,25 @@ from pydantic import BaseModel, Field
 
 from . import (
     CVD_MATRICES,
+    DEFAULT_PALETTE,
+    WCAG_THRESHOLDS,
+    apply_level,
+    audit_palette,
     concept_search,
     contrast_ratio_hex,
     darken,
     emotions,
     lighten,
     meets_wcag,
-    name_to_hex,
+    normalize_palette,
     parse_hex,
     psychology_for,
+    render_brand_block,
+    render_full_config,
+    resolve_color,
     rgb_to_hex,
     simulate_pixel,
+    theme_palette_rows,
     theme_rows,
 )
 from . import (
@@ -100,11 +119,31 @@ app = FastAPI(
 )
 
 
+#: The most items one request carries. A palette is tens of colours; the
+#: bound is there so a request cannot make the server loop for minutes.
+MAX_ITEMS: int = 2000
+#: The largest image ``/v1/cvd-image`` accepts, base64 included.
+MAX_IMAGE_BASE64: int = 16 * 1024 * 1024
+#: The most pixels ``/v1/cvd-image`` simulates: a 4K screenshot is 8.3 million.
+MAX_IMAGE_PIXELS: int = 12_000_000
+
+_COLOUR_LIST = (
+    "CSS colours (hex, rgb(), hsl(), hwb(), oklab(), oklch(), a CSS name), "
+    "or palette names."
+)
+
+
 class Pair(BaseModel):
     """One foreground/background pair to check."""
 
-    foreground: str = Field(description='Hex colour, e.g. "#595959". A palette name also works.')
-    background: str = Field(description='Hex colour, e.g. "#ffffff". A palette name also works.')
+    foreground: str = Field(
+        max_length=256,
+        description='CSS colour, e.g. "#595959" or "oklch(55% 0.2 250)". A palette name also works.',
+    )
+    background: str = Field(
+        max_length=256,
+        description='CSS colour, e.g. "#ffffff". A palette name also works.',
+    )
     level: Literal["AA", "AAA"] = Field(default="AA", description="WCAG conformance level.")
     size: Literal["normal", "large"] = Field(
         default="normal",
@@ -115,13 +154,16 @@ class Pair(BaseModel):
 class ContrastRequest(BaseModel):
     """Body for ``POST /v1/contrast``."""
 
-    pairs: list[Pair] = Field(description="Pairs to check. One request can carry a whole palette.")
+    pairs: list[Pair] = Field(
+        max_length=MAX_ITEMS,
+        description="Pairs to check. One request can carry a whole palette.",
+    )
 
 
 class CvdRequest(BaseModel):
     """Body for ``POST /v1/cvd``."""
 
-    colors: list[str] = Field(description="Hex colours, or palette names.")
+    colors: list[str] = Field(max_length=MAX_ITEMS, description=_COLOUR_LIST)
     kinds: list[Literal["protanopia", "deuteranopia", "tritanopia"]] | None = Field(
         default=None, description="Which deficiencies to simulate. Omit for all three."
     )
@@ -130,10 +172,72 @@ class CvdRequest(BaseModel):
 class AdjustRequest(BaseModel):
     """Body for ``POST /v1/adjust``."""
 
-    colors: list[str] = Field(description="Hex colours, or palette names.")
+    colors: list[str] = Field(max_length=MAX_ITEMS, description=_COLOUR_LIST)
     amount: float = Field(
         default=0.1, ge=-1.0, le=1.0,
         description="How far to move, in OKLab lightness. Positive lightens, negative darkens.",
+    )
+
+
+class AuditRequest(BaseModel):
+    """Body for ``POST /v1/audit``, the options of ``sprezzature-colors-contrast``."""
+
+    palette: dict[str, str | dict[str, str]] | None = Field(
+        default=None,
+        description=(
+            'Roles to colours, flat ({"label-primary": "#000"}) or nested '
+            '({"brand-blue": {"DEFAULT": "#0088FF", "dark": "#0091FF"}}). '
+            "Foregrounds start with label- or brand-, backgrounds with surface-. "
+            "Omit for the built-in default palette."
+        ),
+    )
+    target: float = Field(
+        default=4.5, ge=1.0, le=21.0,
+        description="Minimum WCAG ratio: 4.5 (AA body), 7 (AAA), 3 (large text and UI).",
+    )
+    fix: bool = Field(
+        default=False, description="Suggest the nearest OKLCH neighbour for each failing pair."
+    )
+    all_pairs: bool = Field(
+        default=False,
+        description="Also check cross-theme pairs (light labels on dark surfaces and back).",
+    )
+
+
+class LevelsRequest(BaseModel):
+    """Body for ``POST /v1/levels``, the options of ``sprezzature-colors-levels``."""
+
+    level: Literal[
+        "universal", "high-contrast", "monochrome", "deuteranopia", "protanopia", "tritanopia"
+    ] = Field(default="universal", description="Accessibility level to remap the palette to.")
+    theme: Literal["corporate", "academic", "print"] = Field(
+        default="corporate", description="Which palette of deraison.ai/colors to remap."
+    )
+    palette: dict[str, str] | None = Field(
+        default=None,
+        description="Your own {name: colour} palette instead of the theme's.",
+    )
+    bg: str = Field(
+        default="#FFFFFF", max_length=256,
+        description="Background the marks sit on. A dark one moves marks lighter.",
+    )
+
+
+class CvdImageRequest(BaseModel):
+    """Body for ``POST /v1/cvd-image``, the options of ``sprezzature-colors-cvd``."""
+
+    image_base64: str = Field(
+        max_length=MAX_IMAGE_BASE64,
+        description="The image file (PNG, JPEG, WebP...), base64-encoded.",
+    )
+    kinds: list[Literal["protanopia", "deuteranopia", "tritanopia"]] | None = Field(
+        default=None, description="Which deficiencies to simulate. Omit for all three."
+    )
+    grid: bool = Field(
+        default=False, description="Return one labelled mosaic instead of one image per kind."
+    )
+    grayscale: bool = Field(
+        default=False, description="Add the relative-luminance grayscale panel."
     )
 
 
@@ -161,18 +265,14 @@ def _resolve(value: str) -> str:
     fastapi.HTTPException
         400 if the value is neither a hex colour nor a known palette name.
     """
+    # A palette name first ("Blue" is the house blue, not CSS blue), then any
+    # CSS colour, returned as hex so every route downstream reads one syntax.
+    # Parsed here because every route parses it next, outside any handler:
+    # "#zzz" reached that parse and came back as a 500.
     try:
-        if value.startswith("#"):
-            # Parsed here because every route parses it next, outside any
-            # handler: "#zzz" reached that parse and came back as a 500.
-            parse_hex(value)
-            return value
-        return name_to_hex(value)
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=f"{value!r} is neither a hex colour nor a palette name.",
-        ) from exc
+        return resolve_color(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"{exc}.") from exc
 
 
 @app.get(
@@ -266,8 +366,6 @@ def contrast(request: ContrastRequest) -> dict:
         One result per pair, with ``ratio``, ``passes``, and the ``required``
         threshold that verdict was measured against.
     """
-    thresholds = {("AA", "normal"): 4.5, ("AA", "large"): 3.0,
-                  ("AAA", "normal"): 7.0, ("AAA", "large"): 4.5}
     results = []
     for pair in request.pairs:
         fg, bg = _resolve(pair.foreground), _resolve(pair.background)
@@ -278,7 +376,7 @@ def contrast(request: ContrastRequest) -> dict:
             "ratio": round(ratio, 2),
             "level": pair.level,
             "size": pair.size,
-            "required": thresholds[(pair.level, pair.size)],
+            "required": WCAG_THRESHOLDS[(pair.level, pair.size)],
             "passes": meets_wcag(fg, bg, level=pair.level, size=pair.size),
         })
     return {"results": results}
@@ -432,6 +530,181 @@ def concepts(keyword: str) -> dict:
         palette colours, possibly empty.
     """
     return {"keyword": keyword, "colors": concept_search(keyword)}
+
+
+@app.post(
+    "/v1/audit",
+    tags=["accessibility"],
+    operation_id="audit_palette",
+    summary="Audit a palette of roles against WCAG, with fixes",
+)
+def audit(request: AuditRequest) -> dict:
+    """
+    Every (label, surface) pair of a palette that co-occurs in a theme, audited.
+
+    Call this with a whole design-token palette, "audit my palette", "which of
+    my text colours fail", "dark mode contrast", rather than sending pairs one
+    by one to `check_contrast`: it knows which roles meet (light labels on light
+    surfaces, dark on dark, brand accents on both) and, with ``fix``, proposes
+    the nearest colour on the OKLCH lightness axis that passes. Same audit,
+    options and defaults as the ``sprezzature-colors-contrast`` command.
+
+    Returns
+    -------
+    dict
+        ``{"target", "pairs": [{fg, bg, ratio, passes, suggested?}], "passing",
+        "failing"}``. A 400 when the palette has no pair to check.
+    """
+    raw = DEFAULT_PALETTE if request.palette is None else request.palette
+    if len(raw) > MAX_ITEMS:
+        raise HTTPException(status_code=400, detail=f"more than {MAX_ITEMS} roles")
+    try:
+        result = audit_palette(
+            normalize_palette(raw), request.target, request.fix, all_pairs=request.all_pairs
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not result["pairs"]:
+        raise HTTPException(
+            status_code=400,
+            detail="no (foreground, background) pair to check: foreground roles "
+            "start with label- or brand-, backgrounds with surface-.",
+        )
+    failing = sum(1 for p in result["pairs"] if not p["passes"])
+    return {**result, "passing": len(result["pairs"]) - failing, "failing": failing}
+
+
+@app.post(
+    "/v1/levels",
+    tags=["accessibility"],
+    operation_id="apply_accessibility_level",
+    summary="Remap a palette to an accessibility level",
+)
+def levels(request: LevelsRequest) -> dict:
+    """
+    A palette remapped to one accessibility level, names kept.
+
+    Call this when the reader is known: "a high-contrast version", "a palette
+    for deuteranopes", "print it in black and white", "version daltonienne".
+    ``high-contrast`` moves every colour to 7:1 against ``bg``; ``monochrome``
+    gives distinct greys; a deficiency name spreads lightness so the colours
+    stay apart for that viewer. Same as ``sprezzature-colors-levels``.
+
+    Returns
+    -------
+    dict
+        ``{"level", "bg", "colors": [{"name", "hex", "contrast"}]}``, the
+        contrast measured against ``bg``.
+    """
+    if request.palette is not None:
+        if len(request.palette) > MAX_ITEMS:
+            raise HTTPException(status_code=400, detail=f"more than {MAX_ITEMS} colours")
+        base = {name: _resolve(value) for name, value in request.palette.items()}
+    else:
+        base = {r["Base"]: r["Hexcode"] for r in theme_palette_rows(request.theme)}
+    bg = _resolve(request.bg)
+    leveled = apply_level(base, request.level, bg=bg)
+    return {
+        "level": request.level,
+        "bg": bg,
+        "colors": [
+            {"name": n, "hex": h, "contrast": round(contrast_ratio_hex(h, bg), 2)}
+            for n, h in leveled.items()
+        ],
+    }
+
+
+@app.get(
+    "/v1/tailwind",
+    tags=["palette"],
+    operation_id="export_tailwind",
+    summary="Export a house palette as a Tailwind configuration",
+)
+def tailwind(
+    theme: Literal["corporate", "academic", "print"] = "corporate",
+    emit: Literal["theme", "config"] = "theme",
+    with_dark: bool = False,
+    include_neutrals: bool = False,
+) -> dict:
+    """
+    A palette of deraison.ai/colors as Tailwind JavaScript, ready to paste.
+
+    Call this to wire the house colours into a build, "palette to tailwind",
+    "tailwind.config.js with our colours", instead of copying hex codes by
+    hand. ``emit="theme"`` gives the ``brand: {...}`` block for an existing
+    config, ``emit="config"`` a whole file. Same as
+    ``sprezzature-colors-palette-to-tailwind``.
+
+    Returns
+    -------
+    dict
+        ``{"theme", "emit", "javascript"}``.
+    """
+    rows = theme_palette_rows(theme)
+    render = render_full_config if emit == "config" else render_brand_block
+    js = render(rows, with_dark=with_dark, include_neutrals=include_neutrals, theme=theme)
+    return {"theme": theme, "emit": emit, "javascript": js}
+
+
+@app.post(
+    "/v1/cvd-image",
+    tags=["accessibility"],
+    operation_id="simulate_image_color_blindness",
+    summary="Show how an image looks to colour-blind viewers",
+)
+def cvd_image(request: CvdImageRequest) -> dict:
+    """
+    A screenshot or a chart as a viewer with each colour-vision deficiency sees it.
+
+    Call this with a rendered page or figure, "colourblind preview of this
+    screenshot", "does this chart survive deuteranopia", when the question is
+    about a whole picture rather than a few colours (use
+    `simulate_color_blindness` for those). Transparent pixels are painted over
+    white first. Same as ``sprezzature-colors-cvd``.
+
+    Returns
+    -------
+    dict
+        ``{"images": {kind: png_base64}}``, or ``{"grid": png_base64}`` with
+        ``grid=true``. A 400 when the bytes are not an image Pillow reads.
+    """
+    from PIL import Image
+    from sprezzature_colors_scripts.simulate_cvd import (
+        flatten_to_rgb,
+        grayscale_image,
+        make_grid,
+        simulate_image,
+    )
+
+    try:
+        data = base64.b64decode(request.image_base64, validate=True)
+        opened = Image.open(io.BytesIO(data))
+        # The header gives the size before a pixel is decoded: refuse there,
+        # not after minutes of per-pixel work on a 100-megapixel upload.
+        if opened.width * opened.height > MAX_IMAGE_PIXELS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{opened.width}x{opened.height} is over {MAX_IMAGE_PIXELS} pixels",
+            )
+        original = flatten_to_rgb(opened)
+    except (binascii.Error, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status_code=400, detail=f"not an image: {exc}") from exc
+
+    def png(im: Image.Image) -> str:
+        buf = io.BytesIO()
+        im.save(buf, format="PNG", optimize=True)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    kinds = request.kinds or list(CVD_MATRICES)
+    simulated = {kind: simulate_image(original, kind) for kind in kinds}
+    gray = grayscale_image(original) if request.grayscale else None
+    if request.grid:
+        extra = [("Grayscale", gray)] if gray is not None else None
+        return {"grid": png(make_grid(original, simulated, extra))}
+    images: dict[str, str] = {kind: png(im) for kind, im in simulated.items()}
+    if gray is not None:
+        images["grayscale"] = png(gray)
+    return {"images": images}
 
 
 @app.get("/docs-redirect", include_in_schema=False)

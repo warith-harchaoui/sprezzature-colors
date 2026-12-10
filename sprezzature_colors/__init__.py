@@ -41,14 +41,20 @@ Author
 """
 from __future__ import annotations
 
+from typing import Any
+
 from sprezzature_colors_scripts._colors import (
+    CSS_NAMED_COLORS,
     CVD_LABELS,
     CVD_MATRICES,
     CVD_SHORTHAND,
     THEMES,
+    WCAG_THRESHOLDS,
+    Color,
     academic_palette,
     academic_palette_rows,
     apple_palette,
+    color_to_hex,
     composite_over,
     concept_search,
     concepts,
@@ -70,12 +76,14 @@ from sprezzature_colors_scripts._colors import (
     oklab_to_oklch,
     oklch_to_oklab,
     palette_names,
+    parse_color,
     parse_hex,
     parse_hex_linear,
     parse_hex_rgba,
     print_palette,
     psychology_for,
     relative_luminance,
+    resolve_color,
     rgb_to_hex,
     simulate_pixel,
     srgb_to_linear,
@@ -93,14 +101,64 @@ __email__ = "warithmetics@deraison.ai"
 #: contrast and WCAG, color spaces, palette lookup, and color psychology.
 from sprezzature_colors._skill import skill_path  # noqa: E402
 
+#: The four tools, as functions. Each lives in its command's module, which
+#: imports click (and Pillow for the image one); they load on first use so
+#: that ``import sprezzature_colors`` stays the standard-library arithmetic.
+_LAZY: dict[str, tuple[str, str]] = {
+    "audit_palette": ("audit_contrast", "audit"),
+    "normalize_palette": ("audit_contrast", "normalize_palette"),
+    "adjust_for_contrast": ("audit_contrast", "adjust_for_contrast"),
+    "DEFAULT_PALETTE": ("audit_contrast", "DEFAULT_PALETTE"),
+    "apply_level": ("accessibility_levels", "apply_level"),
+    "LEVELS": ("accessibility_levels", "LEVELS"),
+    "render_brand_block": ("palette_to_tailwind", "render_brand_block"),
+    "render_full_config": ("palette_to_tailwind", "render_full_config"),
+    "simulate_image": ("simulate_cvd", "simulate_image"),
+    "grayscale_image": ("simulate_cvd", "grayscale_image"),
+    "make_grid": ("simulate_cvd", "make_grid"),
+    "flatten_to_rgb": ("simulate_cvd", "flatten_to_rgb"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Load one of the tool functions in :data:`_LAZY` on first access."""
+    if name in _LAZY:
+        import importlib
+
+        module_name, attr = _LAZY[name]
+        value = getattr(importlib.import_module(f"sprezzature_colors_scripts.{module_name}"), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "skill_path",
+    # the four tools, as functions (loaded on first use)
+    "audit_palette",
+    "normalize_palette",
+    "adjust_for_contrast",
+    "DEFAULT_PALETTE",
+    "apply_level",
+    "LEVELS",
+    "render_brand_block",
+    "render_full_config",
+    "simulate_image",
+    "grayscale_image",
+    "make_grid",
+    "flatten_to_rgb",
     # contrast and WCAG
     "contrast_ratio",
     "contrast_ratio_hex",
     "meets_wcag",
     "relative_luminance",
+    "WCAG_THRESHOLDS",
     # parsing, compositing, and hex
+    "parse_color",
+    "color_to_hex",
+    "resolve_color",
+    "CSS_NAMED_COLORS",
+    "Color",
     "parse_hex",
     "parse_hex_linear",
     "parse_hex_rgba",
