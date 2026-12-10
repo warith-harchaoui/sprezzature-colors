@@ -65,6 +65,7 @@ Author
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import cast
 
@@ -103,6 +104,43 @@ except ImportError:  # pragma: no cover - dependency guard
 SHORTHAND = CVD_SHORTHAND
 
 
+def flatten_to_rgb(im: Image.Image, background: tuple[int, int, int] = (255, 255, 255)) -> Image.Image:
+    """
+    Return ``im`` as opaque RGB, its transparent pixels painted over ``background``.
+
+    ``Image.convert("RGB")`` drops the alpha channel and keeps whatever colour
+    the transparent pixels happen to store, black in most encoders: a chart
+    exported with a transparent background came out of the simulation on
+    black, and its dark labels disappeared from every panel. A page shows it
+    over its own background; white is the default page.
+    """
+    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        rgba = im.convert("RGBA")
+        canvas = Image.new("RGBA", rgba.size, (*background, 255))
+        return Image.alpha_composite(canvas, rgba).convert("RGB")
+    return im.convert("RGB")
+
+
+def _map_pixels(rgb: Image.Image, fn: Callable[[tuple[int, int, int]], tuple[int, int, int]]) -> Image.Image:
+    """Apply ``fn`` to every pixel, once per distinct colour.
+
+    A screenshot or a chart holds a few thousand distinct colours over
+    millions of pixels, so the per-colour cache does most of the work, and
+    ``getdata`` / ``putdata`` avoid the slow per-pixel access object.
+    """
+    cache: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+    out_pixels: list[tuple[int, int, int]] = []
+    append = out_pixels.append
+    for px in cast("Iterable[tuple[int, int, int]]", rgb.getdata()):
+        v = cache.get(px)
+        if v is None:
+            v = cache[px] = fn(px)
+        append(v)
+    out = Image.new("RGB", rgb.size)
+    out.putdata(out_pixels)
+    return out
+
+
 def simulate_image(im: Image.Image, kind: str) -> Image.Image:
     """
     Apply a CVD simulation to a whole image.
@@ -110,29 +148,20 @@ def simulate_image(im: Image.Image, kind: str) -> Image.Image:
     Parameters
     ----------
     im : Image.Image
-        Source image. Will be converted to RGB internally.
+        Source image. Flattened over white, then RGB (see :func:`flatten_to_rgb`).
     kind : str
         One of the keys in :data:`CVD_MATRICES`.
     """
     matrix = CVD_MATRICES[kind]
-    rgb = im.convert("RGB")
+    return _map_pixels(flatten_to_rgb(im), lambda px: simulate_pixel(px, matrix))
 
-    # Pixel-by-pixel iteration. For large images this is ~1 s; well within
-    # acceptable for a static review tool. NumPy would be ~50× faster but
-    # adds a dependency.
-    out = Image.new("RGB", rgb.size)
-    src_pixels = rgb.load()
-    dst_pixels = out.load()
-    assert (
-        src_pixels is not None and dst_pixels is not None
-    )  # load() is None only on a closed image
-    w, h = rgb.size
-    for y in range(h):
-        for x in range(w):
-            dst_pixels[x, y] = simulate_pixel(
-                cast("tuple[int, int, int]", src_pixels[x, y]), matrix
-            )
-    return out
+
+def _gray_pixel(px: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The relative-luminance grey of one 8-bit pixel."""
+    r, g, b = px
+    lum = 0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
+    v = linear_to_srgb(lum)
+    return v, v, v
 
 
 def grayscale_image(im: Image.Image) -> Image.Image:
@@ -149,23 +178,9 @@ def grayscale_image(im: Image.Image) -> Image.Image:
     Parameters
     ----------
     im : Image.Image
-        Source image. Converted to RGB internally.
+        Source image. Flattened over white, then RGB.
     """
-    rgb = im.convert("RGB")
-    out = Image.new("RGB", rgb.size)
-    src_pixels = rgb.load()
-    dst_pixels = out.load()
-    assert src_pixels is not None and dst_pixels is not None
-    w, h = rgb.size
-    for y in range(h):
-        for x in range(w):
-            r, g, b = cast("tuple[int, int, int]", src_pixels[x, y])
-            lum = (
-                0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
-            )
-            v = linear_to_srgb(lum)
-            dst_pixels[x, y] = (v, v, v)
-    return out
+    return _map_pixels(flatten_to_rgb(im), _gray_pixel)
 
 
 # ── Grid mosaic ─────────────────────────────────────────────────────────────
@@ -307,8 +322,10 @@ def _types_option(ctx: click.Context, param: click.Parameter, value: str) -> lis
 def _command(source: Path, out: Path | None, types: list[str], grid: bool, grayscale: bool) -> int:
     """Generate the outputs; the exit code is :func:`main`'s."""
     try:
-        original = Image.open(source).convert("RGB")
-    except OSError as e:
+        original = flatten_to_rgb(Image.open(source))
+    except (OSError, Image.DecompressionBombError) as e:
+        # DecompressionBombError is Pillow's refusal of an image past its
+        # pixel ceiling; it is not an OSError and ended on a traceback.
         sys.stderr.write(f"Cannot open {source}: {e}\n")
         return 1
 
