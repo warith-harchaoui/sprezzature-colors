@@ -62,6 +62,7 @@ from _colors import (  # noqa: E402
     _REFERENCES_DIR,  # source-tree vs. installed-package path, resolved once
     CVD_MATRICES,
     THEMES,
+    color_to_hex,
     contrast_ratio_hex,
     linear_to_oklab,
     linear_to_srgb,
@@ -119,15 +120,27 @@ def _to_gray(hexv: str) -> str:
     return rgb_to_hex((v, v, v))
 
 
+def _is_dark(bg: str) -> bool:
+    """True when ``bg`` contrasts more with white than with black: marks go lighter on it."""
+    return contrast_ratio_hex("#FFFFFF", bg) > contrast_ratio_hex("#000000", bg)
+
+
 def _darken_to_contrast(hexv: str, target: float, bg: str) -> str:
-    """Lower OKLCH L until contrast against ``bg`` reaches ``target`` (or L bottoms out)."""
+    """Move OKLCH L away from ``bg`` until contrast reaches ``target`` (or L runs out).
+
+    Down on a light background, up on a dark one. This only ever went down,
+    so on a dark background every step made the contrast worse: the
+    ``high-contrast`` level on black turned Red, Blue, Purple and Pink into
+    near-blacks at 1:1, and Red and Pink into the same colour.
+    """
     L, c, h = _oklch(hexv)
+    step = 0.02 if _is_dark(bg) else -0.02
     out = hexv
-    # 2% steps down the L axis; hue and chroma are preserved so the colour keeps
-    # its identity, it only gets deeper. Stop once the ratio is met or we run out
-    # of lightness to give.
-    while contrast_ratio_hex(out, bg) < target and L > 0.02:
-        L -= 0.02
+    # 2% steps along the L axis; hue and chroma are preserved so the colour
+    # keeps its identity, it only moves away from the background. Stop once
+    # the ratio is met or we run out of lightness to give.
+    while contrast_ratio_hex(out, bg) < target and (L < 0.98 if step > 0 else L > 0.02):
+        L = max(0.0, min(1.0, L + step))
         out = to_hex(oklab_to_linear(oklch_to_oklab((L, c, h))))
     return out
 
@@ -164,13 +177,22 @@ def _rank_spread(
         return {}
     order = sorted(range(n), key=lambda i: luminance(items[i][1]))
     # Grey can use a wider band (no hue to keep legible); coloured marks stay in
-    # a mid band so even the lightest keeps contrast on white.
-    lo, hi = (0.22, 0.85) if gray else (0.34, 0.72)
+    # a mid band so even the faintest keeps contrast. On a dark background the
+    # band moves up: the light-background band put the lowest ranks under the
+    # floor, and the floor then pushed them onto one colour.
+    dark = _is_dark(bg)
     if gray:
-        # Bring the top of the grey band under the floor first. The floor is
-        # applied per mark, so every rank above it was darkened onto the same
-        # 3:1 grey: on the house palette Yellow and Turquoise came out as one
-        # #909090, the collision this level exists to prevent.
+        lo, hi = (0.40, 0.96) if dark else (0.22, 0.85)
+    else:
+        lo, hi = (0.58, 0.90) if dark else (0.34, 0.72)
+    # Bring the band end nearest the background inside the floor first. The
+    # floor is applied per mark, so every rank past it was moved onto the same
+    # 3:1 colour: on the house palette Yellow and Turquoise came out as one
+    # #909090, the collision this level exists to prevent.
+    if dark:
+        while lo < hi and contrast_ratio_hex(_gray_at(lo), bg) < _MIN_MARK_CONTRAST:
+            lo += 0.005
+    elif gray:
         while hi > lo and contrast_ratio_hex(_gray_at(hi), bg) < _MIN_MARK_CONTRAST:
             hi -= 0.005
     out: dict[str, str] = dict(palette)
@@ -271,18 +293,25 @@ def apply_level(
     help="palette CSV to read instead of --theme (a Base or Name column and a "
     "Hexcode column)",
 )
-def _command(level: str, theme: str, csv_path: Path | None) -> int:
+@click.option(
+    "--bg",
+    default="#FFFFFF",
+    show_default=True,
+    help="Background the marks sit on, any CSS colour. A dark one (the dark "
+    "theme's surface) moves the marks lighter instead of darker.",
+)
+def _command(level: str, theme: str, csv_path: Path | None, bg: str) -> int:
     """Print the remapped palette; the exit code is :func:`main`'s."""
-    return _preview(level, csv_path or _REFERENCES_DIR / f"palette-{theme}.csv")
+    return _preview(level, csv_path or _REFERENCES_DIR / f"palette-{theme}.csv", bg=bg)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Preview a level: print ``name  #hex  contrast-vs-white`` for each colour."""
+    """Preview a level: print ``name  #hex  contrast-vs-<bg>`` for each colour."""
     return run_command(_command, argv)
 
 
-def _preview(level: str, csv_path: Path) -> int:
-    """Print ``name  #hex  contrast-vs-white`` for ``level`` read from ``csv_path``."""
+def _preview(level: str, csv_path: Path, bg: str = "#FFFFFF") -> int:
+    """Print ``name  #hex  contrast-vs-<bg>`` for ``level`` read from ``csv_path``."""
     import csv
 
     # A file that is not there ended on a traceback, and a file with neither
@@ -299,13 +328,19 @@ def _preview(level: str, csv_path: Path) -> int:
                     base[name] = hexv.upper()
         if not base:
             raise ValueError("no row has both a Base (or Name) and a #Hexcode")
-        leveled = apply_level(base, level)
     except (OSError, ValueError, csv.Error) as exc:
         sys.stderr.write(f"sprezzature-colors-levels: cannot read {csv_path}: {exc}.\n")
         return 2
+    try:
+        bg_hex = color_to_hex(bg)
+        leveled = apply_level(base, level, bg=bg_hex)
+    except ValueError as exc:
+        sys.stderr.write(f"sprezzature-colors-levels: --bg {bg!r}: {exc}\n")
+        return 2
 
+    label = "white" if bg_hex == "#FFFFFF" else bg_hex
     for name, hexv in leveled.items():
-        print(f"{name:12} {hexv}  contrast-vs-white {contrast_ratio_hex(hexv, '#FFFFFF'):.1f}:1")
+        print(f"{name:12} {hexv}  contrast-vs-{label} {contrast_ratio_hex(hexv, bg_hex):.1f}:1")
     return 0
 
 
