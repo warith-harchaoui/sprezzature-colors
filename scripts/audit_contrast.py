@@ -69,11 +69,13 @@ from _click import run_command, sprezzature_command  # noqa: E402
 from _colors import (  # noqa: E402
     contrast_ratio,
     contrast_ratio_hex,
+    flatten_alpha,
     linear_to_oklab,
     oklab_to_linear,
     oklab_to_oklch,
     oklch_to_oklab,
     parse_hex_linear,
+    srgb_to_linear,
     to_hex,
 )
 from _colors import (
@@ -106,7 +108,9 @@ DEFAULT_PALETTE: dict[str, dict[str, str]] = {
     "brand-pink":      {"DEFAULT": "#FF2D55", "dark": "#FF375F", "light": "#FFC0CC"},
     "brand-turquoise": {"DEFAULT": "#00C3D0", "dark": "#00D2E0", "light": "#CCF3F6"},
     "label-primary":   {"DEFAULT": "#000000", "dark": "#FFFFFF"},
-    "label-secondary": {"DEFAULT": "#3C3C434D", "dark": "#EBEBF54D"},
+    # Apple's secondaryLabel is 60 % opaque (0x99). This table had 0x4D, 30 %,
+    # which is tertiaryLabel: the default audit judged the wrong colour.
+    "label-secondary": {"DEFAULT": "#3C3C4399", "dark": "#EBEBF599"},
     "surface-primary": {"DEFAULT": "#FFFFFF", "dark": "#000000"},
     "surface-secondary": {"DEFAULT": "#F2F2F7", "dark": "#1C1C1E"},
 }
@@ -161,6 +165,17 @@ def adjust_for_contrast(
 
 
 # ── Audit logic ─────────────────────────────────────────────────────────────
+
+def _linear(rgb: tuple[int, int, int]) -> tuple[float, float, float]:
+    """8-bit sRGB to linear light."""
+    return srgb_to_linear(rgb[0]), srgb_to_linear(rgb[1]), srgb_to_linear(rgb[2])
+
+
+def _shown(value: str) -> str:
+    """A colour as the report prints it: hex in upper case, anything else as written."""
+    v = value.strip()
+    return v.upper() if v.startswith("#") else v
+
 
 def normalize_palette(raw: dict) -> dict[str, str]:
     """
@@ -267,20 +282,27 @@ def audit(
                 continue
             if not all_pairs and not themes_compatible(fg_role, bg_role):
                 continue
-            # Alpha-aware: a translucent foreground (#RRGGBBAA) is composited
-            # over its background before the ratio, so the audit judges the
-            # color as rendered, not the raw un-painted foreground. The opaque
-            # linear pair is still needed by the fix search below.
-            fg = parse_hex(fg_hex)
-            bg = parse_hex(bg_hex)
+            # Alpha-aware: a translucent foreground (#RRGGBBAA, rgba()) is
+            # composited over its background before the ratio, so the audit
+            # judges the color as rendered, not the raw un-painted foreground.
             ratio = contrast_ratio_hex(fg_hex, bg_hex)
             entry: dict = {
-                "fg": {"role": fg_role, "hex": fg_hex.upper()},
-                "bg": {"role": bg_role, "hex": bg_hex.upper()},
+                "fg": {"role": fg_role, "hex": _shown(fg_hex)},
+                "bg": {"role": bg_role, "hex": _shown(bg_hex)},
                 "ratio": round(ratio, 2),
                 "passes": ratio >= target,
             }
             if not entry["passes"] and propose_fix:
+                # Both colours as painted, which is what the ratio above
+                # measured: a translucent surface flattened over white, a
+                # translucent label over that surface. Reading their raw
+                # digits searched from a colour nobody sees: a 60 % grey label
+                # was "fixed" by dropping its alpha, the darkest answer
+                # rather than the nearest, and a translucent surface could
+                # make the suggestion fail the target it was found for.
+                bg_rgb = flatten_alpha(bg_hex)
+                bg = _linear(bg_rgb)
+                fg = _linear(flatten_alpha(fg_hex, bg_rgb))
                 fix = adjust_for_contrast(fg, bg, target)
                 if fix is not None:
                     entry["suggested"] = {"hex": fix[0], "ratio": round(fix[1], 2)}
@@ -293,6 +315,27 @@ def audit(
 #: Exit code when the palette yields no pair at all: distinct from 0 (every
 #: pair passes) and 1 (a pair fails), because nothing was checked.
 EXIT_NO_PAIRS: int = 2
+
+#: The largest palette file read, in bytes. A palette is a few kilobytes; a
+#: path pointed by mistake at a video or a log is refused before it is loaded.
+MAX_PALETTE_BYTES: int = 4 * 1024 * 1024
+
+
+def _a_number(value: float, ctx: click.Context, param: click.Parameter) -> float:
+    """Refuse ``nan``, which passes every range check by failing every comparison."""
+    if value != value:
+        raise click.BadParameter("nan is not a contrast ratio", ctx=ctx, param=param)
+    return value
+
+
+def _read_bounded(path: Path) -> str:
+    """Read a palette file, refusing one larger than :data:`MAX_PALETTE_BYTES`."""
+    with path.open("rb") as fh:
+        data = fh.read(MAX_PALETTE_BYTES + 1)
+    if len(data) > MAX_PALETTE_BYTES:
+        raise ValueError(f"{path} is larger than {MAX_PALETTE_BYTES} bytes, not a palette")
+    return data.decode("utf-8")
+
 
 @sprezzature_command(
     name="sprezzature-colors-contrast",
@@ -313,7 +356,11 @@ EXIT_NO_PAIRS: int = 2
 )
 @click.option(
     "--target",
-    type=float,
+    # A WCAG ratio runs from 1 to 21. Outside that, every pair passes (0) or
+    # every pair fails (22, nan), and the exit code says nothing true.
+    # FloatRange lets nan through: every comparison with it is false.
+    type=click.FloatRange(1.0, 21.0),
+    callback=lambda ctx, param, v: _a_number(v, ctx, param),
     default=4.5,
     help="Minimum acceptable WCAG contrast ratio. 4.5 (AA body), 7 (AAA), or 3 (UI/large).",
 )
@@ -344,7 +391,7 @@ def _command(palette: Path | None, target: float, fix: bool, fmt: str, all_pairs
     # other.
     try:
         if palette is not None:
-            raw = json.loads(palette.read_text(encoding="utf-8"))
+            raw = json.loads(_read_bounded(palette))
         else:
             raw = DEFAULT_PALETTE
         flat = normalize_palette(raw)
@@ -352,10 +399,10 @@ def _command(palette: Path | None, target: float, fix: bool, fmt: str, all_pairs
     except OSError as exc:
         sys.stderr.write(f"sprezzature-colors-contrast: cannot read the palette: {exc}.\n")
         return EXIT_NO_PAIRS
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, RecursionError) as exc:
         sys.stderr.write(
             f"sprezzature-colors-contrast: cannot read the palette: {exc}. "
-            "Colours must be hex (#RGB, #RRGGBB or #RRGGBBAA).\n"
+            "Colours are CSS: hex, rgb(), hsl(), hwb(), oklab(), oklch() or a name.\n"
         )
         return EXIT_NO_PAIRS
 
