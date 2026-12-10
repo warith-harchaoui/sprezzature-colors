@@ -5,6 +5,19 @@
 ### Added
 
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-colors`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
+- **Any CSS colour is read.** `parse_color`, `color_to_hex` and `resolve_color` read hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()` / `rgba()`, `hsl()` / `hsla()`, `hwb()`, `oklab()` and `oklch()` in both syntaxes, the 148 CSS names and `transparent`. The audit, `meets_wcag`, the HTTP routes, the MCP tools and `Color` all read through them. A palette name wins over the CSS name it shares: `"Blue"` is #0088FF everywhere, `"red"` is #FF383C. `lab()`, `lch()` and `color()` are refused with a message. An `oklch()` colour outside sRGB is clipped channel by channel.
+- **Every capability on every surface.** Commands `check`, `simulate`, `adjust`, `palette`, `psychology` and `concepts` answer what the HTTP routes and MCP tools answered alone. Routes `POST /v1/audit`, `POST /v1/levels`, `GET /v1/tailwind` and `POST /v1/cvd-image` (with their MCP tools `audit_palette`, `apply_accessibility_level`, `export_tailwind`, `simulate_image_color_blindness`) answer what only the command line did, with the command line's defaults. The library exports the tools as functions, loaded on first use.
+- `sprezzature-colors-levels --bg`: the background the marks are measured and moved against.
+
+### Fixed
+
+- The hex parser accepted a sign, inner blanks and full-width digits: `#-fffff` gave a red of -15, `#ff ff ff` gave (255, 15, 15). Every character must now be an ASCII hex digit.
+- On a dark background the levels made the contrast worse: `high-contrast` on black turned Red, Blue, Purple and Pink into near-blacks at 1:1, Red and Pink into the same colour. The marks now move away from the background, and the lightness band rises on a dark one.
+- The audit's default palette gave `label-secondary` 30 % opacity (Apple's tertiaryLabel) instead of 60 %. The default audit now reads 37 pass, 19 fail, where it read 35 and 21.
+- `--fix` searched from a colour's digits rather than from the colour as painted: a 60 % grey label was "fixed" to the darkest answer (#3C3C43 at 10.9:1) instead of the nearest (#747478 at 4.65:1), and over a translucent surface the suggestion could fail its own target.
+- `--target` took 0, 22, -3 and nan, which made every pair pass or every pair fail. A value outside 1 to 21 now exits 2.
+- A palette file over 4 MB, a colour text over 256 characters and JSON nested past the recursion limit are refused (exit 2 on the command line) instead of being read whole or ending on a traceback. HTTP lists stop at 2,000 items, and an image at 12 megapixels, checked from the header before decoding.
+- An image with transparency was simulated on black, the colour its transparent pixels store: it is now painted over white first. `DecompressionBombError` ends with a message. The simulation caches per distinct colour, 0.6 s for 3 megapixels.
 
 ## [1.4.1] — 2026-11-19
 

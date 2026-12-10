@@ -63,7 +63,7 @@ make-colors contrast --fix            # la même commande, sous le nom historiqu
 sprezzature-colors skill              # le skill installé est-il à jour avec ce paquet ?
 ```
 
-`make-colors` et `sprezzature-colors` désignent le même groupe click, donc ils ne peuvent pas diverger. Ses sous-commandes sont `contrast`, `cvd`, `levels`, `palette-to-tailwind`, `tools` et `skill`. Le groupe répond à `-V` / `--version`, et affiche à la fin de `--help` les lignes de complétion pour bash et zsh.
+`make-colors` et `sprezzature-colors` désignent le même groupe click, donc ils ne peuvent pas diverger. Ses sous-commandes sont les outils `contrast`, `cvd`, `levels` et `palette-to-tailwind` ; les questions sur une ou deux couleurs `check`, `simulate`, `adjust`, `palette`, `psychology` et `concepts`, qui répondent comme les routes HTTP et les outils MCP du même nom ; enfin `tools` et `skill`. Le groupe répond à `-V` / `--version`, et affiche à la fin de `--help` les lignes de complétion pour bash et zsh.
 
 Chaque outil est aussi sa propre commande, et c'est ce qu'un script ou un crochet de pré-commit devrait appeler :
 
@@ -101,10 +101,10 @@ sprezzature-colors-contrast --fix
 #       → suggest #0071E6  (ratio 4.66)
 #   ✓             brand-blue  on    surface-primary-dark   ratio 5.97
 #   ...
-# 35 pass, 21 fail.
+# 37 pass, 19 fail.
 ```
 
-Le « ratio » ici est le ratio de contraste WCAG : un nombre allant de 1 (luminosités identiques, illisible) à 21 (noir pur sur blanc pur). 4,5 est le seuil WCAG pour le texte courant. Sans `--palette`, l'audit lit sa palette par défaut intégrée. Le code de sortie vaut 0 quand toutes les paires vérifiées passent, 1 quand une paire échoue, et 2 quand rien n'a pu être vérifié : aucune paire dans la palette, ou une palette illisible.
+Le « ratio » ici est le ratio de contraste WCAG : un nombre allant de 1 (luminosités identiques, illisible) à 21 (noir pur sur blanc pur). 4,5 est le seuil WCAG pour le texte courant. Sans `--palette`, l'audit lit sa palette par défaut intégrée. `--target` va de 1 à 21, et une valeur hors de cet intervalle sort en 2. Le code de sortie vaut 0 quand toutes les paires vérifiées passent, 1 quand une paire échoue, et 2 quand rien n'a pu être vérifié : aucune paire dans la palette, ou une palette illisible.
 
 Par défaut, seules les paires qui peuvent se rencontrer dans un thème rendu sont vérifiées : textes clairs sur surfaces claires, textes sombres sur surfaces sombres, accents de marque sur toutes les surfaces. `--all-pairs` vérifie le produit croisé complet. Les rôles sont reconnus par préfixe : `label-` et `brand-` sont des premiers plans (sauf les teintes `-light`), `surface-` est un fond, et toute autre clé est ignorée.
 
@@ -160,7 +160,7 @@ sprezzature-colors-levels --level high-contrast
 #                       deuteranopia, protanopia, tritanopia
 ```
 
-Chaque ligne affiche le nom de la couleur, son code hexadécimal à ce niveau, et son contraste sur blanc. `--theme corporate|academic|print` choisit la palette (entreprise par défaut). `--csv` lit un autre fichier de palette, avec une colonne `Base` ou `Name` et une colonne `Hexcode` ; un fichier illisible, ou sans ces colonnes, sort en 2.
+Chaque ligne affiche le nom de la couleur, son code hexadécimal à ce niveau, et son contraste sur le fond. `--bg` fixe ce fond, toute couleur CSS, blanc par défaut. Sur un fond sombre (`--bg '#1C1C1E'`, la surface du thème sombre), les marques s'éclaircissent au lieu de s'assombrir. `--theme corporate|academic|print` choisit la palette (entreprise par défaut). `--csv` lit un autre fichier de palette, avec une colonne `Base` ou `Name` et une colonne `Hexcode` ; un fichier illisible, ou sans ces colonnes, sort en 2.
 
 ---
 
@@ -191,9 +191,14 @@ sc.palette_names()            # -> ['Red', 'Orange', ..., 'Gray'], 11 noms
 sc.name_to_hex("Blue")        # -> "#0088FF"
 sc.concept_search("trust")    # -> ['#0088FF']
 sc.psychology_for("Blue")     # -> {'positive': ['Trust', ...], 'negative': [...]}
+
+# Toute couleur CSS, lue ou écrite en hexadécimal ; un nom de la palette d'abord
+sc.parse_color("oklch(62% 0.2 250)")    # -> (0, 135, 248, 1.0)
+sc.color_to_hex("rgb(0 136 255 / 50%)")  # -> "#0088FF80"
+sc.resolve_color("Blue")      # -> "#0088FF", le bleu maison, pas le bleu CSS
 ```
 
-`sprezzature_colors.__all__` liste toute la surface publique : contraste et WCAG, lecture des codes hexadécimaux et composition alpha, conversions OKLab / OKLCH, recherche dans la palette, simulation de daltonisme, psychologie des couleurs, et `skill_path()`, le dossier du skill que livre le paquet.
+`sprezzature_colors.__all__` liste toute la surface publique : contraste et WCAG, lecture des codes hexadécimaux et composition alpha, conversions OKLab / OKLCH, recherche dans la palette, simulation de daltonisme, psychologie des couleurs, les outils de la ligne de commande en fonctions (`audit_palette`, `apply_level`, `simulate_image`, les `render_*` de Tailwind), et `skill_path()`, le dossier du skill que livre le paquet. Les fonctions d'outil se chargent à leur premier appel, si bien que `import sprezzature_colors` n'importe ni click ni Pillow.
 
 ---
 
@@ -219,8 +224,12 @@ curl -X POST localhost:8000/v1/contrast \
 | `POST /v1/adjust` | `adjust_lightness` | Couleurs plus claires (`amount` > 0) ou plus sombres (`amount` < 0), en OKLab |
 | `GET /v1/psychology/{color}` | `get_color_psychology` | Associations positives et négatives d'une couleur de la palette |
 | `GET /v1/concepts?keyword=` | `search_concepts` | Codes hexadécimaux de la palette associés à un concept |
+| `POST /v1/audit` | `audit_palette` | L'audit de `sprezzature-colors-contrast` sur une palette de rôles, avec correctifs |
+| `POST /v1/levels` | `apply_accessibility_level` | Une palette ramenée à un niveau d'accessibilité, mesurée contre `bg` |
+| `GET /v1/tailwind` | `export_tailwind` | Une palette maison en configuration Tailwind |
+| `POST /v1/cvd-image` | `simulate_image_color_blindness` | Une image (en base64, 12 mégapixels au plus) telle que la voit chaque déficience |
 
-Chaque route qui prend une couleur accepte un code hexadécimal ou un nom de la palette comme `"Blue"` ; tout le reste est une erreur 400. La documentation interactive est sous `/docs`.
+Chaque route qui prend une couleur accepte toute couleur CSS que peint un navigateur : hexadécimal (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()` / `rgba()`, `hsl()` / `hsla()`, `hwb()`, `oklab()`, `oklch()`, les 148 noms CSS et `transparent`, ainsi qu'un nom de la palette comme `"Blue"`. Un nom de la palette l'emporte sur le nom CSS qu'il partage, si bien que `"Blue"` donne le bleu maison #0088FF sur toutes les surfaces, et non le bleu CSS #0000FF. `lab()`, `lch()` et `color()` sont refusés avec un message, et tout le reste est une erreur 400. Une liste porte au plus 2 000 éléments. La documentation interactive est sous `/docs`.
 
 ### Docker
 
@@ -240,7 +249,7 @@ sprezzature-colors-mcp                       # 127.0.0.1:8000
 sprezzature-colors-mcp --host 0.0.0.0 --port 9000
 ```
 
-Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le point d'accès MCP sous `/mcp`, à côté des routes HTTP. L'`operation_id` de chaque route est le nom de l'outil MCP : les sept outils sont donc `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology` et `search_concepts`. `SPREZZATURE_COLORS_HOST` et `SPREZZATURE_COLORS_PORT` fixent les valeurs par défaut. L'image Docker lance ce même serveur : `docker compose up` donne aussi `/mcp`.
+Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le point d'accès MCP sous `/mcp`, à côté des routes HTTP. L'`operation_id` de chaque route est le nom de l'outil MCP : les outils sont donc `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind` et `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` et `SPREZZATURE_COLORS_PORT` fixent les valeurs par défaut. L'image Docker lance ce même serveur : `docker compose up` donne aussi `/mcp`.
 
 ---
 
@@ -256,7 +265,7 @@ Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le p
 | Export palette Tailwind | Bloc `brand` ou configuration `module.exports` complète, palette entreprise, académique ou d'impression |
 | Niveaux d'accessibilité | universel / fort contraste / monochrome / palette adaptée à une déficience précise |
 | Science de la palette | Conversions OKLab / OKLCH, fonctions de transfert sRGB ; les trois palettes de [deraison.ai/colors](https://deraison.ai/colors/) (entreprise, académique, impression), livrées dans les fichiers CSV du site |
-| Psychologie des couleurs | Émotion, concepts et associations pour chacune des 12 couleurs de la palette |
+| Psychologie des couleurs | Émotion, concepts et associations pour chacune des 11 couleurs de la palette |
 | Dépendances | Une seule installation : click, FastAPI, uvicorn, Pillow, fastapi-mcp, mcp |
 
 ---

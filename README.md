@@ -63,7 +63,7 @@ make-colors contrast --fix            # the same command, historical name
 sprezzature-colors skill              # is the installed skill in step with this package?
 ```
 
-`make-colors` and `sprezzature-colors` resolve to the same click group, so they cannot drift. Its sub-commands are `contrast`, `cvd`, `levels`, `palette-to-tailwind`, `tools` and `skill`. The group answers `-V` / `--version`, and prints shell-completion lines for bash and zsh at the end of `--help`.
+`make-colors` and `sprezzature-colors` resolve to the same click group, so they cannot drift. Its sub-commands are the tools `contrast`, `cvd`, `levels` and `palette-to-tailwind`; the questions on one or two colors `check`, `simulate`, `adjust`, `palette`, `psychology` and `concepts`, which answer what the HTTP routes and MCP tools of the same name answer; and `tools` and `skill`. The group answers `-V` / `--version`, and prints shell-completion lines for bash and zsh at the end of `--help`.
 
 Each tool is also its own command, which is what a script or a pre-commit hook should call:
 
@@ -101,10 +101,10 @@ sprezzature-colors-contrast --fix
 #       → suggest #0071E6  (ratio 4.66)
 #   ✓             brand-blue  on    surface-primary-dark   ratio 5.97
 #   ...
-# 35 pass, 21 fail.
+# 37 pass, 19 fail.
 ```
 
-"Ratio" here is the WCAG contrast ratio: a number from 1 (identical brightness, unreadable) to 21 (pure black on pure white). 4.5 is the WCAG threshold for normal body text. Without `--palette`, the audit reads its built-in default palette. The exit code is 0 when every checked pair passes, 1 when a pair fails, and 2 when nothing could be checked: no pair in the palette, or a palette it cannot read.
+"Ratio" here is the WCAG contrast ratio: a number from 1 (identical brightness, unreadable) to 21 (pure black on pure white). 4.5 is the WCAG threshold for normal body text. Without `--palette`, the audit reads its built-in default palette. `--target` runs from 1 to 21; a value outside that range exits 2. The exit code is 0 when every checked pair passes, 1 when a pair fails, and 2 when nothing could be checked: no pair in the palette, or a palette it cannot read.
 
 By default only pairs that can appear together in a rendered theme are checked: light labels on light surfaces, dark labels on dark surfaces, brand accents on every surface. `--all-pairs` checks the full cross-product. Roles are recognised by prefix: `label-` and `brand-` are foregrounds (except `-light` tints), `surface-` is a background, and every other key is ignored.
 
@@ -160,7 +160,7 @@ sprezzature-colors-levels --level high-contrast
 #                   deuteranopia, protanopia, tritanopia
 ```
 
-Each line prints the color name, its hex at that level, and its contrast against white. `--theme corporate|academic|print` picks the palette (corporate by default). `--csv` reads another palette file with a `Base` or `Name` column and a `Hexcode` column; a file it cannot read, or without those columns, exits 2.
+Each line prints the color name, its hex at that level, and its contrast against the background. `--bg` sets that background, any CSS color, white by default: on a dark one (`--bg '#1C1C1E'`, the dark theme's surface) the marks move lighter instead of darker. `--theme corporate|academic|print` picks the palette (corporate by default). `--csv` reads another palette file with a `Base` or `Name` column and a `Hexcode` column; a file it cannot read, or without those columns, exits 2.
 
 ---
 
@@ -191,9 +191,14 @@ sc.palette_names()            # -> ['Red', 'Orange', ..., 'Gray'], 11 names
 sc.name_to_hex("Blue")        # -> "#0088FF"
 sc.concept_search("trust")    # -> ['#0088FF']
 sc.psychology_for("Blue")     # -> {'positive': ['Trust', ...], 'negative': [...]}
+
+# Any CSS color, read or written as hex; a palette name first
+sc.parse_color("oklch(62% 0.2 250)")    # -> (0, 135, 248, 1.0)
+sc.color_to_hex("rgb(0 136 255 / 50%)")  # -> "#0088FF80"
+sc.resolve_color("Blue")      # -> "#0088FF", the house blue, not CSS blue
 ```
 
-`sprezzature_colors.__all__` lists the whole public surface: contrast and WCAG, hex parsing and alpha compositing, OKLab / OKLCH conversions, palette lookup, CVD simulation, color psychology, and `skill_path()`, the folder of the skill the package ships.
+`sprezzature_colors.__all__` lists the whole public surface: contrast and WCAG, hex parsing and alpha compositing, OKLab / OKLCH conversions, palette lookup, CVD simulation, color psychology, the command-line tools as functions (`audit_palette`, `apply_level`, `simulate_image`, the Tailwind `render_*`), and `skill_path()`, the folder of the skill the package ships. The tool functions load on first use, so `import sprezzature_colors` imports neither click nor Pillow.
 
 ---
 
@@ -219,8 +224,12 @@ curl -X POST localhost:8000/v1/contrast \
 | `POST /v1/adjust` | `adjust_lightness` | Lighter (`amount` > 0) or darker (`amount` < 0) colors, in OKLab |
 | `GET /v1/psychology/{color}` | `get_color_psychology` | Positive and negative associations of a palette color |
 | `GET /v1/concepts?keyword=` | `search_concepts` | Palette hex codes associated with a concept |
+| `POST /v1/audit` | `audit_palette` | The `sprezzature-colors-contrast` audit of a palette of roles, with fixes |
+| `POST /v1/levels` | `apply_accessibility_level` | A palette remapped to an accessibility level, measured against `bg` |
+| `GET /v1/tailwind` | `export_tailwind` | A house palette as a Tailwind configuration |
+| `POST /v1/cvd-image` | `simulate_image_color_blindness` | An image (base64, at most 12 megapixels) as each deficiency sees it |
 
-Every route that takes a color accepts a hex code or a palette name such as `"Blue"`; anything else is a 400. Interactive documentation is at `/docs`.
+Every route that takes a color accepts any CSS color the browser paints: hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()` / `rgba()`, `hsl()` / `hsla()`, `hwb()`, `oklab()`, `oklch()`, the 148 CSS names and `transparent`, as well as a palette name such as `"Blue"`. A palette name wins over the CSS name it shares, so `"Blue"` is the house blue #0088FF on every surface, not CSS blue #0000FF. `lab()`, `lch()` and `color()` are refused with a message, and anything else is a 400. A list carries at most 2,000 items. Interactive documentation is at `/docs`.
 
 ### Docker
 
@@ -240,7 +249,7 @@ sprezzature-colors-mcp                       # 127.0.0.1:8000
 sprezzature-colors-mcp --host 0.0.0.0 --port 9000
 ```
 
-The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoint at `/mcp`, beside the HTTP routes. Each route's `operation_id` is the MCP tool name, so the seven tools are `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology` and `search_concepts`. `SPREZZATURE_COLORS_HOST` and `SPREZZATURE_COLORS_PORT` set the defaults. The Docker image runs this same server, so `docker compose up` gives you `/mcp` as well.
+The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoint at `/mcp`, beside the HTTP routes. Each route's `operation_id` is the MCP tool name, so the tools are `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind` and `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` and `SPREZZATURE_COLORS_PORT` set the defaults. The Docker image runs this same server, so `docker compose up` gives you `/mcp` as well.
 
 ---
 
@@ -256,7 +265,7 @@ The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoi
 | Tailwind theme export | `brand` block or full `module.exports` config, corporate, academic or print |
 | Accessibility levels | universal / high-contrast / monochrome / CVD-specific palette remapping |
 | Palette science | OKLab / OKLCH conversions, sRGB transfer functions; the three palettes of [deraison.ai/colors](https://deraison.ai/en/colors) (corporate, academic, print), shipped as the site's own CSV files |
-| Color psychology | Emotion, concepts and associations for each of the 12 palette colors |
+| Color psychology | Emotion, concepts and associations for each of the 11 palette colors |
 | Dependencies | One install: click, FastAPI, uvicorn, Pillow, fastapi-mcp, mcp |
 
 ---
