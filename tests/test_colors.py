@@ -699,12 +699,16 @@ def test_audit_with_no_matching_role_is_not_a_pass(
 def test_audit_of_an_unreadable_colour_is_a_usage_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """``rgba(...)`` ended on a raw ``ValueError: Bad hex color`` traceback."""
+    """A colour it cannot read ended on a raw ``ValueError`` traceback.
+
+    ``rgba(...)`` was the example until it became readable (2026-12-10); a
+    function left unclosed still is not.
+    """
     import audit_contrast
 
     palette = tmp_path / "palette.json"
     palette.write_text(
-        '{"label-primary": "rgba(0, 0, 0, 0.9)", "surface-base": "#FFFFFF"}', encoding="utf-8"
+        '{"label-primary": "rgba(0, 0, 0, 0.9", "surface-base": "#FFFFFF"}', encoding="utf-8"
     )
     monkeypatch.setattr(sys, "argv", ["sprezzature-colors-contrast", "--palette", str(palette)])
     assert audit_contrast.main() == 2

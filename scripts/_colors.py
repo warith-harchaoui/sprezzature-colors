@@ -31,9 +31,15 @@ from __future__ import annotations
 
 import csv
 import math
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
+
+try:  # installed: a module of the sprezzature_colors_scripts package
+    from ._css_colors import CSS_NAMED_COLORS
+except ImportError:  # a script run from scripts/, where _colors is top-level
+    from _css_colors import CSS_NAMED_COLORS  # type: ignore[no-redef]
 
 __all__ = [
     # sRGB primitives
@@ -41,6 +47,14 @@ __all__ = [
     "linear_to_srgb",
     "parse_hex",
     "parse_hex_linear",
+    "parse_hex_rgba",
+    "parse_color",
+    "color_to_hex",
+    "resolve_color",
+    "CSS_NAMED_COLORS",
+    "composite_over",
+    "flatten_alpha",
+    "contrast_ratio_hex",
     "rgb_to_hex",
     "to_hex",
     # WCAG
@@ -106,22 +120,44 @@ def linear_to_srgb(f: float) -> int:
 
 # ── Hex parsing ────────────────────────────────────────────────────────────
 
-def _normalize_hex(s: str) -> str:
-    """Strip ``#``, expand 3-digit shorthand, drop 8-digit alpha. Return a 6-hex string."""
-    s = s.lstrip("#").strip()
-    if len(s) == 3:
-        s = "".join(c * 2 for c in s)
-    if len(s) == 8:
-        # WCAG math is on opaque foregrounds — flatten transparency upstream.
-        s = s[:6]
-    if len(s) != 6:
+_HEX_DIGITS: frozenset[str] = frozenset("0123456789abcdefABCDEF")
+
+
+def _hex_body(s: str) -> str:
+    """
+    Return the digits of a hex colour, ``#`` and surrounding blanks removed.
+
+    Every character left must be an ASCII hex digit. ``int(x, 16)`` alone let
+    through a sign, an inner blank and full-width digits, so ``#-fffff`` parsed
+    as a red channel of -15 and ``#ff ff ff`` as ``(255, 15, 15)``.
+    """
+    body = s.strip()
+    if body.startswith("#"):
+        body = body[1:]
+    if not body or any(c not in _HEX_DIGITS for c in body):
         raise ValueError(f"Bad hex color: {s!r}")
-    return s
+    return body
+
+
+def _normalize_hex(s: str) -> str:
+    """Strip ``#``, expand 3/4-digit shorthand, drop the alpha pair. Return 6 hex digits."""
+    body = _hex_body(s)
+    if len(body) in (3, 4):
+        body = "".join(c * 2 for c in body)
+    if len(body) == 8:
+        # WCAG math is on opaque foregrounds — flatten transparency upstream.
+        body = body[:6]
+    if len(body) != 6:
+        raise ValueError(f"Bad hex color: {s!r}")
+    return body
 
 
 def parse_hex(s: str) -> tuple[int, int, int]:
     """
-    Parse a 3-, 6-, or 8-digit hex into an 8-bit ``(R, G, B)`` tuple.
+    Parse a 3-, 4-, 6- or 8-digit hex into an 8-bit ``(R, G, B)`` tuple.
+
+    The alpha digits of ``#RGBA`` / ``#RRGGBBAA`` are dropped; keep them with
+    :func:`parse_hex_rgba`, or read any CSS colour with :func:`parse_color`.
 
     Returns plain integers in ``[0, 255]``. For the linear-sRGB form used by
     WCAG and OKLab math, see :func:`parse_hex_linear`.
@@ -145,7 +181,7 @@ def parse_hex_rgba(s: str) -> tuple[int, int, int, float]:
     Needed for alpha-aware WCAG contrast — a semi-transparent foreground has to
     be composited over its background before the ratio means anything.
     """
-    h = s.lstrip("#").strip()
+    h = _hex_body(s)
     if len(h) in (3, 4):
         h = "".join(c * 2 for c in h)
     if len(h) == 6:
@@ -153,6 +189,153 @@ def parse_hex_rgba(s: str) -> tuple[int, int, int, float]:
     if len(h) == 8:
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(h[6:8], 16) / 255.0
     raise ValueError(f"Bad hex color: {s!r}")
+
+
+# ── CSS colour syntax (CSS Color Module Level 4) ───────────────────────────
+
+_CSS_FUNCTION = re.compile(r"^(rgba?|hsla?|hwb|oklab|oklch)\(\s*(.*?)\s*\)$", re.IGNORECASE | re.DOTALL)
+_CSS_TOKEN = re.compile(
+    r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|rad|grad|turn)?$", re.IGNORECASE
+)
+_ANGLE_TO_DEGREES: dict[str, float] = {
+    "": 1.0, "deg": 1.0, "rad": 180.0 / math.pi, "grad": 0.9, "turn": 360.0,
+}
+#: The longest string :func:`parse_color` reads. A colour is a few dozen
+#: characters; a megabyte where one was expected is refused before any regex.
+_MAX_COLOR_LENGTH: int = 256
+
+
+def _css_token(tok: str, text: str) -> tuple[float, str]:
+    """One component of a CSS colour function: ``(value, unit)``; ``none`` is 0."""
+    if tok.lower() == "none":
+        return 0.0, ""
+    m = _CSS_TOKEN.match(tok)
+    if m is None:
+        raise ValueError(f"Bad CSS colour component {tok!r} in {text!r}")
+    return float(m.group(1)), (m.group(2) or "").lower()
+
+
+def _clamp01(v: float) -> float:
+    """Clamp to ``[0, 1]``."""
+    return max(0.0, min(1.0, v))
+
+
+def _hue(tok: str, text: str) -> float:
+    """A CSS hue in degrees, normalised to ``[0, 360)``."""
+    v, unit = _css_token(tok, text)
+    if unit == "%":
+        raise ValueError(f"A hue takes an angle, not a percentage, in {text!r}")
+    return (v * _ANGLE_TO_DEGREES[unit]) % 360.0
+
+
+def _fraction(tok: str, text: str, *, percent_of: float = 1.0) -> float:
+    """A number, or a percentage of ``percent_of``."""
+    v, unit = _css_token(tok, text)
+    if unit == "%":
+        return v / 100.0 * percent_of
+    if unit:
+        raise ValueError(f"Unexpected unit {unit!r} in {text!r}")
+    return v
+
+
+def _hsl_to_rgb(h: float, s: float, light: float) -> tuple[float, float, float]:
+    """CSS Color 4 ``hslToRgb``: hue in degrees, saturation and lightness in ``[0, 1]``."""
+    def f(n: int) -> float:
+        k = (n + h / 30.0) % 12
+        a = s * min(light, 1.0 - light)
+        return light - a * max(-1.0, min(k - 3.0, 9.0 - k, 1.0))
+    return f(0), f(8), f(4)
+
+
+def _css_function(name: str, body: str, text: str) -> tuple[int, int, int, float]:
+    """Read ``rgb()`` / ``hsl()`` / ``hwb()`` / ``oklab()`` / ``oklch()``."""
+    alpha_tok: str | None = None
+    if "," in body:
+        parts = [p.strip() for p in body.split(",")]
+        if len(parts) == 4:
+            alpha_tok = parts.pop()
+    else:
+        main, slash, rest = body.partition("/")
+        parts = main.split()
+        if slash:
+            alpha_tok = rest.strip()
+    if len(parts) != 3 or any(not p for p in parts):
+        raise ValueError(f"Bad CSS colour {text!r}: three components expected")
+    alpha = 1.0 if alpha_tok is None else _clamp01(_fraction(alpha_tok, text))
+
+    kind = name.lower().rstrip("a") if name.lower() in ("rgba", "hsla") else name.lower()
+    if kind == "rgb":
+        r, g, b = (_fraction(p, text, percent_of=255.0) for p in parts)
+        rgb = tuple(max(0, min(255, round(c))) for c in (r, g, b))
+        return rgb[0], rgb[1], rgb[2], alpha
+    if kind in ("hsl", "hwb"):
+        h = _hue(parts[0], text)
+        x = _clamp01(_fraction(parts[1], text, percent_of=100.0) / 100.0)
+        y = _clamp01(_fraction(parts[2], text, percent_of=100.0) / 100.0)
+        if kind == "hsl":
+            fr, fg, fb = _hsl_to_rgb(h, x, y)
+        elif x + y >= 1.0:
+            fr = fg = fb = x / (x + y)
+        else:
+            pr, pg, pb = _hsl_to_rgb(h, 1.0, 0.5)
+            fr, fg, fb = (c * (1.0 - x - y) + x for c in (pr, pg, pb))
+        return round(fr * 255), round(fg * 255), round(fb * 255), alpha
+    # oklab / oklch: L is a number in [0, 1] or a percentage; 100 % of a, b
+    # or C is 0.4, as CSS Color 4 defines it.
+    lightness = _clamp01(_fraction(parts[0], text))
+    if kind == "oklab":
+        lab = (lightness, _fraction(parts[1], text, percent_of=0.4),
+               _fraction(parts[2], text, percent_of=0.4))
+    else:
+        chroma = max(0.0, _fraction(parts[1], text, percent_of=0.4))
+        lab = oklch_to_oklab((lightness, chroma, _hue(parts[2], text)))
+    # Out of the sRGB gamut, each channel is clipped (linear_to_srgb clamps).
+    lin = oklab_to_linear(lab)
+    return linear_to_srgb(lin[0]), linear_to_srgb(lin[1]), linear_to_srgb(lin[2]), alpha
+
+
+def parse_color(s: str) -> tuple[int, int, int, float]:
+    """
+    Parse any CSS colour this package can paint into ``(R, G, B, A)``.
+
+    Accepts hex (``#RGB``, ``#RGBA``, ``#RRGGBB``, ``#RRGGBBAA``, the ``#``
+    optional), the CSS Color 4 functions ``rgb()`` / ``rgba()``, ``hsl()`` /
+    ``hsla()``, ``hwb()``, ``oklab()`` and ``oklch()`` in both the comma and the
+    space-and-slash syntax, the 148 CSS named colours and ``transparent``.
+    Channels are 8-bit integers, alpha a float in ``[0, 1]``. A colour outside
+    the sRGB gamut, which ``oklch()`` reaches easily, is clipped channel by
+    channel. ``lab()``, ``lch()`` and ``color()`` are refused with a
+    ``ValueError``, as is anything else that is not a colour.
+    """
+    if not isinstance(s, str):
+        raise TypeError(f"expected a colour string, got {type(s).__name__}")
+    if len(s) > _MAX_COLOR_LENGTH:
+        raise ValueError(f"Not a colour: {len(s)} characters, at most {_MAX_COLOR_LENGTH}")
+    text = s.strip()
+    if text.startswith("#"):
+        return parse_hex_rgba(text)
+    m = _CSS_FUNCTION.match(text)
+    if m is not None:
+        return _css_function(m.group(1), m.group(2), s)
+    key = text.lower()
+    if key == "transparent":
+        return 0, 0, 0, 0.0
+    if key in CSS_NAMED_COLORS:
+        return parse_hex_rgba(CSS_NAMED_COLORS[key])
+    try:
+        return parse_hex_rgba(text)
+    except ValueError:
+        raise ValueError(
+            f"Not a colour: {s!r}. Expected hex, rgb(), hsl(), hwb(), oklab(), "
+            "oklch() or a CSS colour name."
+        ) from None
+
+
+def color_to_hex(s: str) -> str:
+    """Any CSS colour as ``#RRGGBB``, or ``#RRGGBBAA`` when it is translucent."""
+    r, g, b, a = parse_color(s)
+    out = rgb_to_hex((r, g, b))
+    return out if a >= 1.0 else f"{out}{round(a * 255):02X}"
 
 
 def composite_over(
@@ -184,16 +367,20 @@ def flatten_alpha(
     """
     Return an opaque ``(R, G, B)`` for ``color`` seen over ``bg``.
 
-    Accepts a hex string (any of 3/4/6/8 digits) or an ``(R,G,B)`` / ``(R,G,B,A)``
-    tuple. If ``bg`` itself is translucent it is first flattened over white — the
+    Accepts any CSS colour :func:`parse_color` reads (hex, ``rgb()``, ``hsl()``,
+    ``oklch()``, a name...) or an ``(R,G,B)`` / ``(R,G,B,A)`` tuple. If ``bg`` itself is translucent it is first flattened over white — the
     page default — so nesting resolves to a concrete color. Opaque input is
     returned unchanged.
     """
-    bg_rgb = parse_hex(bg) if isinstance(bg, str) else (bg[0], bg[1], bg[2])
-    if isinstance(bg, str) and len(bg.lstrip("#").strip()) in (4, 8):
-        bg_rgb = composite_over(parse_hex_rgba(bg), (255, 255, 255))
+    if isinstance(bg, str):
+        bg_rgba = parse_color(bg)
+        bg_rgb = (
+            bg_rgba[:3] if bg_rgba[3] >= 1.0 else composite_over(bg_rgba, (255, 255, 255))
+        )
+    else:
+        bg_rgb = (bg[0], bg[1], bg[2])
     if isinstance(color, str):
-        r, g, b, a = parse_hex_rgba(color)
+        r, g, b, a = parse_color(color)
     elif len(color) == 4:
         r, g, b, a = color
     else:
@@ -644,6 +831,31 @@ def concept_search(keyword: str) -> list[str]:
     return [hex_ for keywords, hex_ in concepts() if any(key == k.lower() for k in keywords)]
 
 
+def resolve_color(value: str) -> str:
+    """
+    A palette name or any CSS colour, as hex.
+
+    The palette name wins: ``"Blue"`` is the house blue (#0088FF), not CSS
+    blue (#0000FF). Anything else goes through :func:`parse_color` and comes
+    back as ``#RRGGBB``, or ``#RRGGBBAA`` when translucent. The HTTP routes,
+    the MCP tools and the command line all resolve a colour through this one
+    function, so ``"Blue"`` means the same colour on every surface.
+
+    Raises
+    ------
+    ValueError
+        When ``value`` is neither a palette name nor a colour.
+    """
+    try:
+        return name_to_hex(value)
+    except KeyError:
+        pass
+    try:
+        return color_to_hex(value)
+    except ValueError:
+        raise ValueError(f"{value!r} is neither a CSS colour nor a palette name") from None
+
+
 def psychology_for(name_or_hex: str) -> dict[str, list[str]] | None:
     """
     Return ``{"positive": [...], "negative": [...]}`` for a color, or ``None``.
@@ -687,9 +899,15 @@ class Color:
     __slots__ = ("_rgb",)
 
     def __init__(self, value: str | tuple[int, int, int] | Iterable[int]) -> None:
-        """Build a Color from a hex string or an ``(r, g, b)`` 0–255 triple."""
+        """Build a Color from a CSS colour string or an ``(r, g, b)`` 0–255 triple.
+
+        A translucent string keeps its RGB and loses its alpha: a Color is
+        opaque. Flatten it first with :func:`flatten_alpha` to get the colour
+        it paints over a given background.
+        """
         if isinstance(value, str):
-            self._rgb: tuple[int, int, int] = parse_hex(value)
+            r, g, b, _alpha = parse_color(value)
+            self._rgb: tuple[int, int, int] = (r, g, b)
         else:
             r, g, b = (int(v) for v in value)
             if not all(0 <= v <= 255 for v in (r, g, b)):
