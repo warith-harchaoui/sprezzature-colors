@@ -212,7 +212,12 @@ def _css_token(tok: str, text: str) -> tuple[float, str]:
     m = _CSS_TOKEN.match(tok)
     if m is None:
         raise ValueError(f"Bad CSS colour component {tok!r} in {text!r}")
-    return float(m.group(1)), (m.group(2) or "").lower()
+    value = float(m.group(1))
+    # `1e999` reads as inf: `round(inf)` raised OverflowError past every
+    # `except ValueError`, and an infinite hue came out as a silent grey.
+    if not math.isfinite(value):
+        raise ValueError(f"CSS colour component {tok!r} is not a finite number in {text!r}")
+    return value, (m.group(2) or "").lower()
 
 
 def _clamp01(v: float) -> float:

@@ -94,6 +94,9 @@ def test_css_colour_syntaxes_match_reference_values(
         "x" * 10_000,
         "",
         "rgba(0, 0, 0, 0.9",
+        # Reads as inf: round() raised OverflowError, a hue came out grey.
+        "rgb(1e999, 0, 0)",
+        "hsl(1e999deg 50% 50%)",
     ],
 )
 def test_unreadable_css_is_a_value_error_not_a_guess(bad: str) -> None:

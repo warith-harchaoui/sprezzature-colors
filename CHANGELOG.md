@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **A colour component that reads as infinity is refused.** `rgb(1e999,0,0)` made `round` raise `OverflowError`, which no `except ValueError` caught: the HTTP routes answered 500 and the command line printed a traceback. `hsl(1e999deg 50% 50%)` came out as a grey without a word. Both are now a `ValueError`, so a 400 on the API.
+
 ## [1.5.0] — 2026-12-10
 
 ### Added
