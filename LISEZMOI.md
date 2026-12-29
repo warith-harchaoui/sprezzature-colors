@@ -112,8 +112,14 @@ Avec une palette externe en JSON (*JavaScript Object Notation*, un format texte 
 
 ```bash
 sprezzature-colors-contrast --palette ma-palette.json --target 7 --fix
-sprezzature-colors-contrast --palette ma-palette.json --format json
+sprezzature-colors-contrast --palette ma-palette.json --json
 ```
+
+`--json` imprime une enveloppe, `{"ok": true, "data": <rapport>, "error": null}`. Son
+`ok` reste vrai quand une paire échoue, puisque l'audit a fait son travail ; le code de sortie dit 1.
+Une palette illisible donne `"ok": false` avec l'erreur, une seule ligne `Error:` sur
+stderr, puis la sortie 2. Depuis la 1.6.0, `--format json` est refusé. Les questions sur une couleur
+de `sprezzature-colors` (`check`, `palette` et les autres) prennent aussi `--json`.
 
 ### Simulation de daltonisme
 

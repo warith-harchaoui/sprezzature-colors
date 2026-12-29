@@ -89,7 +89,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import sprezzature_command  # noqa: E402
 from _colors import THEMES, lighten, theme_palette_rows  # noqa: E402
 
 # ── Constants ──────────────────────────────────────────────────────────────
@@ -512,7 +512,9 @@ def main(argv: list[str] | None = None) -> int:
     int
         ``0`` on success, ``1`` on I/O failure.
     """
-    return run_command(_command, argv)
+    from sprezzature_colors._contract import run
+
+    return run(_command, argv)
 
 
 if __name__ == "__main__":

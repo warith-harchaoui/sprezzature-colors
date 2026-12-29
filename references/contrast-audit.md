@@ -37,8 +37,8 @@ python scripts/audit_contrast.py --target 3
 # Audit an external palette and suggest fixes
 python scripts/audit_contrast.py --palette my-palette.json --fix
 
-# JSON output for CI
-python scripts/audit_contrast.py --format json
+# JSON output for CI: one envelope {ok, data, error}, the report in data
+python scripts/audit_contrast.py --json
 
 # Exhaustive cross-product, cross-theme pairs included
 python scripts/audit_contrast.py --all-pairs
@@ -112,7 +112,7 @@ Continuous integration (CI) is the practice of running checks automatically on e
     mkdir -p artifacts
     sprezzature-colors-contrast \
             --palette tokens/colors.json \
-            --target 4.5 --format json > artifacts/contrast.json
+            --target 4.5 --json > artifacts/contrast.json
 - uses: actions/upload-artifact@v4
   if: always()  # the audit's non-zero exit is what fails the job; keep the report anyway
   with: { name: contrast-audit, path: artifacts/ }

@@ -1,6 +1,37 @@
 # Changelog
 
-## [Unreleased]
+## [1.6.0] — 2026-12-29
+
+### Changed (breaking)
+
+The command-line contract of the suite (lot 7, decided on 2026-12-28) now
+holds for every command here. stdout carries the result alone. JSON is one
+envelope, `{"ok": true, "data": <result>, "error": null}`, asked for with
+`--json`.
+
+- `sprezzature-colors-contrast --format json` → `--json`. The report moves
+  into `data`, so `.pairs` becomes `.data.pairs`. `ok` stays `true` when a pair
+  fails; the exit code still says 1. `--format json` now fails with a message
+  that names `--json`.
+- `sprezzature-colors-contrast` on a palette it cannot read, or one with no
+  pair to check: one `Error: <type>: <message>` line on stderr, exit 2 as
+  before, with a failed envelope on stdout under `--json`. The message lost its
+  `sprezzature-colors-contrast:` prefix.
+- `sprezzature-colors check`, `simulate`, `adjust`, `palette`, `psychology` and
+  `concepts`: `--format json` → `--json`, the answer in `data`. A colour that
+  cannot be read prints one `Error: ValueError: …` line and exits 2 as before.
+  `psychology` with no entry prints `{"associations": null}` in `data` under
+  `--json` and still exits 1.
+- `sprezzature-colors-cvd` writes its `→ Wrote …` lines to stderr.
+- In every command, Ctrl-C exits 130. A failure from outside the code prints
+  one `Error:` line. Any other exception keeps its traceback, since it is a bug.
+
+### Added
+
+- `sprezzature_colors/_envelope.py`, the envelope module shared by the suite,
+  copied byte for byte. `sprezzature_colors/_contract.py` gives a command that
+  is not a group the same rules. `tests/test_cli_contract.py` guards the
+  contract.
 
 ### Fixed
 

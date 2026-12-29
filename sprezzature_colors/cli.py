@@ -27,9 +27,11 @@ import importlib
 import importlib.util
 import re
 import sys
+from typing import Any
 
 import click
 
+from sprezzature_colors import _contract, _envelope
 from sprezzature_colors._skill import skill_command
 from sprezzature_colors._tools import QUESTIONS, TOOLS, missing_extra_message
 
@@ -50,7 +52,19 @@ machine.
 """
 
 
+#: The single-colour questions below. A colour that cannot be read exits 2,
+#: as on every tool here (the contract's default is 1).
+_QUESTIONS = ("check", "simulate", "adjust", "palette", "psychology", "concepts")
+
+
+class _Group(_envelope.Group):
+    """The front door: one JSON envelope, one error line (see _envelope)."""
+
+    exit_codes_on_failure = {name: 2 for name in _QUESTIONS}
+
+
 @click.group(
+    cls=_Group,
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog=_EPILOG,
     help=(
@@ -148,30 +162,34 @@ for _tool, (_module_name, _extra, _summary) in TOOLS.items():
 # The same answers as the HTTP routes and MCP tools of the same purpose, through
 # the same library calls and with the same defaults. A colour is a palette name
 # or any CSS colour (sprezzature_colors.resolve_color). Exit 2 is a colour that
-# could not be read, as on every tool here.
+# could not be read, as on every tool here: its ValueError reaches the group,
+# which prints one Error: line (a failed envelope under --json).
+#
+# JSON is --json since lot 7 (2026-12-28); --format names it when asked.
 
-_FORMAT = click.option(
-    "--format", "fmt", type=click.Choice(["text", "json"]), default="text", show_default=True,
-    help="Output format.",
-)
+
+def _format(func: Any) -> Any:
+    """``--format text`` and ``--json``, the output switches of every question."""
+    func = click.option(
+        "--json", "as_json", is_flag=True,
+        help="Print one JSON envelope {ok, data, error} instead of text.",
+    )(func)
+    return click.option(
+        "--format", "fmt", type=_contract.FormatChoice(["text"]), default="text",
+        show_default=True, help="Output format. JSON is --json.",
+    )(func)
 
 
 def _resolved(value: str) -> str:
-    """Resolve a colour, or stop with exit 2 and the reason."""
+    """Resolve a colour; a colour that cannot be read raises ``ValueError``."""
     from sprezzature_colors import resolve_color
 
-    try:
-        return resolve_color(value)
-    except ValueError as exc:
-        click.echo(f"sprezzature-colors: {exc}.", err=True)
-        raise SystemExit(2) from exc
+    return resolve_color(value)
 
 
 def _emit_json(payload: object) -> None:
-    """Print ``payload`` as indented JSON."""
-    import json
-
-    click.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+    """Print ``payload`` inside the envelope."""
+    _envelope.emit(payload)
 
 
 @main.command("check", help=QUESTIONS["check"] + " Exit 0 when it passes, 1 when it fails.")
@@ -181,8 +199,8 @@ def _emit_json(payload: object) -> None:
               help="WCAG conformance level.")
 @click.option("--size", type=click.Choice(["normal", "large"]), default="normal",
               show_default=True, help="Text size band; large is 18 pt, or 14 pt bold.")
-@_FORMAT
-def check(foreground: str, background: str, level: str, size: str, fmt: str) -> None:
+@_format
+def check(foreground: str, background: str, level: str, size: str, fmt: str, as_json: bool) -> None:
     """Check one pair."""
     from sprezzature_colors import WCAG_THRESHOLDS, contrast_ratio_hex, meets_wcag
 
@@ -190,7 +208,7 @@ def check(foreground: str, background: str, level: str, size: str, fmt: str) -> 
     ratio = contrast_ratio_hex(fg, bg)
     passes = meets_wcag(fg, bg, level=level, size=size)
     required = WCAG_THRESHOLDS[(level, size)]
-    if fmt == "json":
+    if as_json:
         _emit_json({"foreground": fg, "background": bg, "ratio": round(ratio, 2),
                     "level": level, "size": size, "required": required, "passes": passes})
     else:
@@ -203,8 +221,8 @@ def check(foreground: str, background: str, level: str, size: str, fmt: str) -> 
 @click.argument("colors", nargs=-1, required=True)
 @click.option("--kinds", default="protanopia,deuteranopia,tritanopia", show_default=True,
               help="Comma-separated deficiencies, or prot, deut, trit.")
-@_FORMAT
-def simulate(colors: tuple[str, ...], kinds: str, fmt: str) -> None:
+@_format
+def simulate(colors: tuple[str, ...], kinds: str, fmt: str, as_json: bool) -> None:
     """Simulate colours."""
     from sprezzature_colors_scripts.simulate_cvd import parse_types
 
@@ -219,7 +237,7 @@ def simulate(colors: tuple[str, ...], kinds: str, fmt: str) -> None:
         hexv = _resolved(raw)
         rgb = parse_hex(hexv)
         rows.append((hexv, {k: rgb_to_hex(simulate_pixel(rgb, CVD_MATRICES[k])) for k in chosen}))
-    if fmt == "json":
+    if as_json:
         _emit_json({"results": [{"input": h, "simulated": s} for h, s in rows]})
         return
     for hexv, simulated in rows:
@@ -231,15 +249,15 @@ def simulate(colors: tuple[str, ...], kinds: str, fmt: str) -> None:
 @click.argument("colors", nargs=-1, required=True)
 @click.option("--amount", type=click.FloatRange(-1.0, 1.0), default=0.1, show_default=True,
               help="OKLCH lightness step; positive lightens, negative darkens.")
-@_FORMAT
-def adjust(colors: tuple[str, ...], amount: float, fmt: str) -> None:
+@_format
+def adjust(colors: tuple[str, ...], amount: float, fmt: str, as_json: bool) -> None:
     """Lighten or darken colours."""
     from sprezzature_colors import darken, lighten
 
     move = lighten if amount >= 0 else darken
     results = [{"input": (c := _resolved(raw)), "adjusted": move(c, abs(amount))}
                for raw in colors]
-    if fmt == "json":
+    if as_json:
         _emit_json({"results": results})
         return
     for r in results:
@@ -249,13 +267,13 @@ def adjust(colors: tuple[str, ...], amount: float, fmt: str) -> None:
 @main.command("palette", help=QUESTIONS["palette"])
 @click.option("--theme", type=click.Choice(["corporate", "academic", "print"]),
               default="corporate", show_default=True, help="Which palette.")
-@_FORMAT
-def palette(theme: str, fmt: str) -> None:
+@_format
+def palette(theme: str, fmt: str, as_json: bool) -> None:
     """Print a palette."""
     from sprezzature_colors.api import palette as palette_route
 
     body = palette_route(theme)  # type: ignore[arg-type]
-    if fmt == "json":
+    if as_json:
         _emit_json(body)
         return
     for row in body["colors"]:
@@ -265,16 +283,21 @@ def palette(theme: str, fmt: str) -> None:
 
 @main.command("psychology", help=QUESTIONS["psychology"] + " Exit 1 when it has no entry.")
 @click.argument("color")
-@_FORMAT
-def psychology(color: str, fmt: str) -> None:
+@_format
+def psychology(color: str, fmt: str, as_json: bool) -> None:
     """Look up a colour's associations."""
     from sprezzature_colors import psychology_for
 
     found = psychology_for(_resolved(color))
     if found is None:
-        click.echo(f"sprezzature-colors: no psychology entry for {color!r}.", err=True)
+        # A lookup that answers "no": the command did its job, so ok stays true
+        # under --json, with no associations, and the exit code says 1.
+        if as_json:
+            _emit_json({"color": color, "associations": None})
+        else:
+            click.echo(f"sprezzature-colors: no psychology entry for {color!r}.", err=True)
         raise SystemExit(1)
-    if fmt == "json":
+    if as_json:
         _emit_json({"color": color, "associations": found})
         return
     click.echo(f"positive: {', '.join(found['positive'])}")
@@ -283,13 +306,13 @@ def psychology(color: str, fmt: str) -> None:
 
 @main.command("concepts", help=QUESTIONS["concepts"])
 @click.argument("keyword")
-@_FORMAT
-def concepts(keyword: str, fmt: str) -> None:
+@_format
+def concepts(keyword: str, fmt: str, as_json: bool) -> None:
     """Search the concept keywords."""
     from sprezzature_colors import concept_search
 
     found = concept_search(keyword)
-    if fmt == "json":
+    if as_json:
         _emit_json({"keyword": keyword, "colors": found})
         return
     click.echo("\n".join(found) if found else f"no palette colour carries {keyword!r}")

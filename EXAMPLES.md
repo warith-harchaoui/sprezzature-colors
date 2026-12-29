@@ -70,10 +70,10 @@ missing, not JSON, or holds a colour that is not hex exits `2` the same way.
 
 ## JSON output for continuous integration
 
-A continuous integration job, the server that reruns every check each time code is pushed, reads the exit code and, with `--format json`, the pairs:
+A continuous integration job, the server that reruns every check each time code is pushed, reads the exit code. With `--json`, it also reads the pairs, held in the `data` of one envelope `{ok, data, error}`:
 
 ```bash
-sprezzature-colors-contrast --palette my-palette.json --format json | jq '.pairs | map(select(.passes == false)) | length'
+sprezzature-colors-contrast --palette my-palette.json --json | jq '.data.pairs | map(select(.passes == false)) | length'
 ```
 
 Each entry of `pairs` carries `fg` and `bg` (`role`, `hex`), `ratio`,

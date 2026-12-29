@@ -57,7 +57,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import sprezzature_command  # noqa: E402
 from _colors import (  # noqa: E402
     _REFERENCES_DIR,  # source-tree vs. installed-package path, resolved once
     CVD_MATRICES,
@@ -307,7 +307,9 @@ def _command(level: str, theme: str, csv_path: Path | None, bg: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Preview a level: print ``name  #hex  contrast-vs-<bg>`` for each colour."""
-    return run_command(_command, argv)
+    from sprezzature_colors._contract import run
+
+    return run(_command, argv)
 
 
 def _preview(level: str, csv_path: Path, bg: str = "#FFFFFF") -> int:

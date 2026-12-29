@@ -112,8 +112,14 @@ With a custom palette in JSON (JavaScript Object Notation, a text format in whic
 
 ```bash
 sprezzature-colors-contrast --palette my-palette.json --target 7 --fix
-sprezzature-colors-contrast --palette my-palette.json --format json
+sprezzature-colors-contrast --palette my-palette.json --json
 ```
+
+`--json` prints one envelope, `{"ok": true, "data": <report>, "error": null}`. Its
+`ok` stays true when a pair fails, since the audit did its job; the exit code says 1.
+A palette it cannot read prints `"ok": false` with the error, one `Error:` line on
+stderr, then exits 2. `--format json` is refused since 1.6.0. The single-colour
+questions of `sprezzature-colors` (`check`, `palette` and the others) take `--json` too.
 
 ### Color-blindness simulation
 

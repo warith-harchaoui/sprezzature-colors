@@ -40,7 +40,7 @@ Usage
     python audit_contrast.py --palette my-palette.json --fix
 
     # JSON output for CI
-    python audit_contrast.py --format json
+    python audit_contrast.py --json
 
 Notes
 -----
@@ -65,7 +65,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import sprezzature_command  # noqa: E402
 from _colors import (  # noqa: E402
     contrast_ratio,
     contrast_ratio_hex,
@@ -81,6 +81,8 @@ from _colors import (  # noqa: E402
 from _colors import (
     relative_luminance as relative_luminance,  # re-exported for tests/consumers
 )
+
+from sprezzature_colors._contract import FormatChoice  # noqa: E402
 
 # Re-export under the legacy name so external callers / tests that import
 # ``parse_hex`` from ``audit_contrast`` keep working. The function returns
@@ -346,7 +348,7 @@ def _read_bounded(path: Path) -> str:
     epilog="\b\nExamples:\n"
     "  sprezzature-colors-contrast --palette palette.json\n"
     "  sprezzature-colors-contrast --palette palette.json --target 7 --fix\n"
-    "  sprezzature-colors-contrast --format json --palette palette.json\n",
+    "  sprezzature-colors-contrast --json --palette palette.json\n",
 )
 @click.option(
     "--palette",
@@ -369,12 +371,19 @@ def _read_bounded(path: Path) -> str:
     is_flag=True,
     help="Propose a suggested fix for each failing pair (nearest OKLCH neighbour).",
 )
+# JSON is --json since lot 7 (2026-12-28); --format names it when asked.
 @click.option(
     "--format",
     "fmt",
-    type=click.Choice(["text", "json"]),
+    type=FormatChoice(["text"]),
     default="text",
-    help="Output format. Default: text.",
+    help="Output format of the report. Default: text. JSON is --json.",
+)
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Print one JSON envelope {ok, data, error} instead of the text report.",
 )
 @click.option(
     "--all-pairs",
@@ -382,13 +391,15 @@ def _read_bounded(path: Path) -> str:
     help="Also check cross-theme pairs (light labels on dark surfaces and "
     "vice versa). Default: only pairs that co-occur in a rendered theme.",
 )
-def _command(palette: Path | None, target: float, fix: bool, fmt: str, all_pairs: bool) -> int:
+def _command(
+    palette: Path | None, target: float, fix: bool, fmt: str, as_json: bool, all_pairs: bool
+) -> int:
     """Run the audit; the exit code is :func:`main`'s."""
     # A value this module cannot read (``rgba(...)``, ``hsl(...)``, a typo), a
     # file that is not JSON, or a file that is not there ended on a raw Python
     # traceback, and a traceback exits 1, which a CI job reads as "a pair
-    # failed". All of them are a usage error: say which, and exit 2 like any
-    # other.
+    # failed". All of them mean the audit could not run: one Error: line (a
+    # failed envelope under --json) and exit 2, through the contract.
     try:
         if palette is not None:
             raw = json.loads(_read_bounded(palette))
@@ -397,29 +408,27 @@ def _command(palette: Path | None, target: float, fix: bool, fmt: str, all_pairs
         flat = normalize_palette(raw)
         result = audit(flat, target, fix, all_pairs=all_pairs)
     except OSError as exc:
-        sys.stderr.write(f"sprezzature-colors-contrast: cannot read the palette: {exc}.\n")
-        return EXIT_NO_PAIRS
+        raise OSError(f"cannot read the palette: {exc}") from exc
     except (ValueError, TypeError, RecursionError) as exc:
-        sys.stderr.write(
-            f"sprezzature-colors-contrast: cannot read the palette: {exc}. "
-            "Colours are CSS: hex, rgb(), hsl(), hwb(), oklab(), oklch() or a name.\n"
-        )
-        return EXIT_NO_PAIRS
+        raise ValueError(
+            f"cannot read the palette: {exc}. "
+            "Colours are CSS: hex, rgb(), hsl(), hwb(), oklab(), oklch() or a name."
+        ) from exc
 
     # No pair checked is not a pass. A palette whose keys match no role
     # (``label-``/``brand-`` against ``surface-``) used to print
     # "0 pass, 0 fail." and exit 0, exactly like a palette that passed.
     if not result["pairs"]:
-        sys.stderr.write(
-            "sprezzature-colors-contrast: no (foreground, background) pair to check. "
+        raise ValueError(
+            "no (foreground, background) pair to check. "
             "Foreground keys must start with 'label-' or 'brand-' and background "
-            "keys with 'surface-'; nothing in this palette matched.\n"
+            "keys with 'surface-'; nothing in this palette matched."
         )
-        return EXIT_NO_PAIRS
 
-    if fmt == "json":
-        json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
-        sys.stdout.write("\n")
+    if as_json:
+        from sprezzature_colors._envelope import emit
+
+        emit(result)
     else:
         print(f"Target ratio: {result['target']}")
         print()
@@ -449,8 +458,11 @@ def _command(palette: Path | None, target: float, fix: bool, fmt: str, all_pairs
 
 def main(argv: list[str] | None = None) -> int:
     """Run the audit. Exit 0 when every checked pair passes, 1 when one fails,
-    2 when the palette yields no pair to check (or on a usage error)."""
-    return run_command(_command, argv)
+    2 when the palette yields no pair to check, cannot be read, or on a usage
+    error: one Error: line, and a failed envelope under --json."""
+    from sprezzature_colors._contract import run
+
+    return run(_command, argv, exit_code_on_failure=EXIT_NO_PAIRS)
 
 
 if __name__ == "__main__":

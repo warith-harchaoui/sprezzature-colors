@@ -379,8 +379,8 @@ def test_a_colour_means_the_same_thing_on_every_surface() -> None:
     """ "Blue" is the house blue everywhere, and a CSS colour is read alike."""
     from sprezzature_colors.cli import main
 
-    out = CliRunner().invoke(main, ["check", "Blue", "white", "--format", "json"])
-    cli = json.loads(out.output)
+    out = CliRunner().invoke(main, ["check", "Blue", "white", "--json"])
+    cli = json.loads(out.stdout)["data"]
     body = {"pairs": [{"foreground": "Blue", "background": "white"}]}
     http = _client().post("/v1/contrast", json=body).json()["results"][0]
     assert cli["foreground"] == http["foreground"] == "#0088FF"

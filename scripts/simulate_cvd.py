@@ -72,7 +72,7 @@ from typing import cast
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import sprezzature_command  # noqa: E402
 from _colors import (  # noqa: E402
     CVD_LABELS,
     CVD_MATRICES,
@@ -347,7 +347,7 @@ def _command(source: Path, out: Path | None, types: list[str], grid: bool, grays
             out_path: Path = out or source.with_name(source.stem + "-cvd-grid.png")
             out_path.parent.mkdir(parents=True, exist_ok=True)
             mosaic.save(out_path, format="PNG", optimize=True)
-            print(f"→ Wrote grid to {out_path}")
+            print(f"→ Wrote grid to {out_path}", file=sys.stderr)
         else:
             out_dir: Path = out or source.parent
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -357,11 +357,11 @@ def _command(source: Path, out: Path | None, types: list[str], grid: bool, grays
                 # pipeline keyed on the extension then misread.
                 out_path = out_dir / f"{source.stem}-{kind}.png"
                 im.save(out_path, format="PNG", optimize=True)
-                print(f"→ Wrote {out_path}")
+                print(f"→ Wrote {out_path}", file=sys.stderr)
             if gray is not None:
                 gpath = out_dir / f"{source.stem}-grayscale.png"
                 gray.save(gpath, format="PNG", optimize=True)
-                print(f"→ Wrote {gpath}")
+                print(f"→ Wrote {gpath}", file=sys.stderr)
     except OSError as exc:
         sys.stderr.write(f"Cannot write the output: {exc}\n")
         return 1
@@ -371,7 +371,9 @@ def _command(source: Path, out: Path | None, types: list[str], grid: bool, grays
 
 def main(argv: list[str] | None = None) -> int:
     """Generate the requested CVD-simulated outputs. Returns 0 on success."""
-    return run_command(_command, argv)
+    from sprezzature_colors._contract import run
+
+    return run(_command, argv)
 
 
 if __name__ == "__main__":

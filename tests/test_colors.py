@@ -490,14 +490,16 @@ def test_accessibility_levels_main_cli(capsys: pytest.CaptureFixture[str], monke
 # ── audit_contrast.py CLI ────────────────────────────────────────────────────
 
 def test_audit_contrast_main_cli_json(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    """``--format json`` must emit valid, well-shaped JSON on stdout."""
+    """``--json`` must emit one valid envelope, the report in ``data``."""
     import json
 
     from audit_contrast import main as audit_main
 
-    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--format", "json", "--fix"])
+    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--json", "--fix"])
     audit_main()
-    payload = json.loads(capsys.readouterr().out)
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["ok"] is True and envelope["error"] is None
+    payload = envelope["data"]
     assert payload["target"] == 4.5
     assert len(payload["pairs"]) > 0
     assert all({"fg", "bg", "ratio", "passes"} <= set(p) for p in payload["pairs"])
@@ -522,17 +524,17 @@ def test_audit_contrast_main_cli_all_pairs_flag(monkeypatch: pytest.MonkeyPatch)
 
     from audit_contrast import main as audit_main
 
-    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--format", "json"])
+    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--json"])
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         audit_main()
-    default_pairs = len(json.loads(out.getvalue())["pairs"])
+    default_pairs = len(json.loads(out.getvalue())["data"]["pairs"])
 
-    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--format", "json", "--all-pairs"])
+    monkeypatch.setattr("sys.argv", ["sprezzature-colors-contrast", "--json", "--all-pairs"])
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         audit_main()
-    all_pairs = len(json.loads(out.getvalue())["pairs"])
+    all_pairs = len(json.loads(out.getvalue())["data"]["pairs"])
 
     assert all_pairs > default_pairs
 
