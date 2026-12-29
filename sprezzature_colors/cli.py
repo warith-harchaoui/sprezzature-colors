@@ -30,8 +30,9 @@ import sys
 from typing import Any
 
 import click
+from os_helper import envelope
+from sprezzature_colors_scripts._click import FormatChoice
 
-from sprezzature_colors import _contract, _envelope
 from sprezzature_colors._skill import skill_command
 from sprezzature_colors._tools import QUESTIONS, TOOLS, missing_extra_message
 
@@ -57,8 +58,8 @@ machine.
 _QUESTIONS = ("check", "simulate", "adjust", "palette", "psychology", "concepts")
 
 
-class _Group(_envelope.Group):
-    """The front door: one JSON envelope, one error line (see _envelope)."""
+class _Group(envelope.Group):
+    """The front door: one JSON envelope, one error line (see os_helper.envelope)."""
 
     exit_codes_on_failure = {name: 2 for name in _QUESTIONS}
 
@@ -175,7 +176,7 @@ def _format(func: Any) -> Any:
         help="Print one JSON envelope {ok, data, error} instead of text.",
     )(func)
     return click.option(
-        "--format", "fmt", type=_contract.FormatChoice(["text"]), default="text",
+        "--format", "fmt", type=FormatChoice(["text"]), default="text",
         show_default=True, help="Output format. JSON is --json.",
     )(func)
 
@@ -189,7 +190,7 @@ def _resolved(value: str) -> str:
 
 def _emit_json(payload: object) -> None:
     """Print ``payload`` inside the envelope."""
-    _envelope.emit(payload)
+    envelope.emit(payload)
 
 
 @main.command("check", help=QUESTIONS["check"] + " Exit 0 when it passes, 1 when it fails.")

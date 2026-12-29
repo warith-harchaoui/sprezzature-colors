@@ -65,7 +65,7 @@ from pathlib import Path
 import click
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _click import sprezzature_command  # noqa: E402
+from _click import FormatChoice, sprezzature_command  # noqa: E402
 from _colors import (  # noqa: E402
     contrast_ratio,
     contrast_ratio_hex,
@@ -81,8 +81,6 @@ from _colors import (  # noqa: E402
 from _colors import (
     relative_luminance as relative_luminance,  # re-exported for tests/consumers
 )
-
-from sprezzature_colors._contract import FormatChoice  # noqa: E402
 
 # Re-export under the legacy name so external callers / tests that import
 # ``parse_hex`` from ``audit_contrast`` keep working. The function returns
@@ -426,7 +424,7 @@ def _command(
         )
 
     if as_json:
-        from sprezzature_colors._envelope import emit
+        from os_helper.envelope import emit
 
         emit(result)
     else:
