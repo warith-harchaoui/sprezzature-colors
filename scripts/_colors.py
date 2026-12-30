@@ -681,12 +681,15 @@ def load_palette() -> list[dict[str, str]]:
     Multi-valued semantic columns (``Concepts``, ``PsychologyPositive``,
     ``PsychologyNegative``) remain comma-separated strings in this raw view;
     the higher-level accessors split them.
+
+    The rows are copies: a caller that edits one does not change what the
+    next caller in the process reads.
     """
     global _PALETTE_CACHE
     if _PALETTE_CACHE is None:
         with _PALETTE_PATH.open(encoding="utf-8") as f:
             _PALETTE_CACHE = list(csv.DictReader(f))
-    return _PALETTE_CACHE
+    return [dict(row) for row in _PALETTE_CACHE]
 
 
 def theme_rows(theme: str = "corporate") -> list[dict[str, str]]:
@@ -696,14 +699,14 @@ def theme_rows(theme: str = "corporate") -> list[dict[str, str]]:
     Columns: ``Name``, ``Nom``, ``Hexcode``, ``LightHex``, ``Emotion``,
     ``Émotion``, ``Concepts``, ``Concepts (fr)``, ``Positive``, ``Positif``,
     ``Negative``, ``Négatif``, ``Brands``. Raises ``ValueError`` on a theme
-    not in :data:`THEMES`.
+    not in :data:`THEMES`. The rows are copies, as in :func:`load_palette`.
     """
     if theme not in THEMES:
         raise ValueError(f"Unknown theme: {theme!r}. Known: {list(THEMES)}")
     if theme not in _THEME_CACHE:
         with (_REFERENCES_DIR / f"palette-{theme}.csv").open(encoding="utf-8") as f:
             _THEME_CACHE[theme] = list(csv.DictReader(f))
-    return _THEME_CACHE[theme]
+    return [dict(row) for row in _THEME_CACHE[theme]]
 
 
 def theme_palette(theme: str = "corporate") -> dict[str, str]:

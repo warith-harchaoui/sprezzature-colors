@@ -159,3 +159,17 @@ def test_sync_refuses_a_broken_source_with_exit_2(
     assert main(["--source", str(source)]) == 2
     assert "palette-corporate.csv" in capsys.readouterr().err
     assert (REPO / "references" / "palette.csv").read_bytes() == before
+
+
+def test_a_caller_editing_the_rows_does_not_repaint_the_process() -> None:
+    """load_palette and theme_rows hand out copies, not the cache itself."""
+    import _colors
+
+    for load in (_colors.load_palette, lambda: _colors.theme_rows("academic")):
+        rows = load()
+        original = rows[0]["Hexcode"]
+        rows[0]["Hexcode"] = "#123456"
+        rows.append({"Hexcode": "#654321"})
+        again = load()
+        assert again[0]["Hexcode"] == original
+        assert len(again) == len(rows) - 1
