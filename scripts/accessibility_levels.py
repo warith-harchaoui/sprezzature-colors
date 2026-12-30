@@ -65,13 +65,11 @@ from _colors import (  # noqa: E402
     color_to_hex,
     contrast_ratio_hex,
     linear_to_oklab,
-    linear_to_srgb,
     oklab_to_linear,
     oklab_to_oklch,
     oklch_to_oklab,
     parse_hex,
     parse_hex_linear,
-    rgb_to_hex,
     simulate_pixel,
     srgb_to_linear,
     to_hex,
@@ -112,12 +110,6 @@ def _relative_luminance_hex(hexv: str) -> float:
     """WCAG relative luminance of a hex colour (linear-light Rec. 709 weights)."""
     r, g, b = parse_hex(hexv)
     return 0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
-
-
-def _to_gray(hexv: str) -> str:
-    """Return the grey of ``hexv``'s own relative luminance (the greyscale test)."""
-    v = linear_to_srgb(_relative_luminance_hex(hexv))
-    return rgb_to_hex((v, v, v))
 
 
 def _is_dark(bg: str) -> bool:
