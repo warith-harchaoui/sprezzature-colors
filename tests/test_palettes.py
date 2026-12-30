@@ -125,3 +125,37 @@ def test_every_fix_suggestion_meets_its_target_as_a_hex(target: float) -> None:
             hexv, ratio = found
             assert contrast_ratio_hex(hexv, bg) >= target, (fg, bg, hexv)
             assert abs(contrast_ratio_hex(hexv, bg) - ratio) < 1e-9
+
+
+def _site_copy(tmp_path: Path) -> Path:
+    """A source folder holding the three palettes as they ship."""
+    for theme in THEMES:
+        name = f"palette-{theme}.csv"
+        (tmp_path / name).write_bytes((REPO / "references" / name).read_bytes())
+    return tmp_path
+
+
+def test_a_missing_column_is_named_not_a_key_error() -> None:
+    """A site CSV that lost a column says which one, before anything is written."""
+    from sync_palettes import derive_palette_csv
+
+    with pytest.raises(ValueError, match="Emotion"):
+        derive_palette_csv("Name,Hexcode,LightHex\nRed,#FF0000,#FFCCCC\n")
+
+
+def test_sync_refuses_a_broken_source_with_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A missing column or a non-UTF-8 file answers 2 and one line, no traceback."""
+    from sync_palettes import main
+
+    before = (REPO / "references" / "palette.csv").read_bytes()
+    source = _site_copy(tmp_path)
+    (source / "palette-corporate.csv").write_text("Name,Hexcode\nRed,#FF0000\n", encoding="utf-8")
+    assert main(["--source", str(source)]) == 2
+    assert "LightHex" in capsys.readouterr().err
+
+    (source / "palette-corporate.csv").write_bytes(b"Name,Hexcode\nRouge \xe9clatant,#FF0000\n")
+    assert main(["--source", str(source)]) == 2
+    assert "palette-corporate.csv" in capsys.readouterr().err
+    assert (REPO / "references" / "palette.csv").read_bytes() == before

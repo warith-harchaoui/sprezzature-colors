@@ -65,11 +65,22 @@ DERIVED_COLUMNS: tuple[tuple[str, str], ...] = (
 
 
 def derive_palette_csv(corporate_csv: str) -> str:
-    """Return ``palette.csv`` as text, made from the site's corporate CSV."""
+    """Return ``palette.csv`` as text, made from the site's corporate CSV.
+
+    Raises
+    ------
+    ValueError
+        When the CSV lacks a column :data:`DERIVED_COLUMNS` reads, naming it.
+        A bare ``KeyError: 'Emotion'`` said neither which file nor what to do.
+    """
+    reader = csv.DictReader(io.StringIO(corporate_csv))
+    missing = [src for _, src in DERIVED_COLUMNS if src not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError(f"the corporate CSV has no {', '.join(missing)} column")
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow([dst for dst, _ in DERIVED_COLUMNS])
-    for row in csv.DictReader(io.StringIO(corporate_csv)):
+    for row in reader:
         writer.writerow([row[src] for _, src in DERIVED_COLUMNS])
     return out.getvalue()
 
@@ -106,10 +117,16 @@ def _command(source: str) -> int:
         name = f"palette-{theme}.csv"
         try:
             texts[name] = _read(source, name)
-        except OSError as exc:
+        # UnicodeDecodeError is a ValueError, not an OSError: a file saved in
+        # Latin-1 used to escape as a traceback.
+        except (OSError, UnicodeDecodeError) as exc:
             sys.stderr.write(f"sync-palettes: cannot read {name} from {source}: {exc}.\n")
             return 2
-    texts["palette.csv"] = derive_palette_csv(texts["palette-corporate.csv"])
+    try:
+        texts["palette.csv"] = derive_palette_csv(texts["palette-corporate.csv"])
+    except ValueError as exc:
+        sys.stderr.write(f"sync-palettes: palette-corporate.csv from {source}: {exc}.\n")
+        return 2
     for target in TARGETS:
         for name, text in texts.items():
             path = target / name
