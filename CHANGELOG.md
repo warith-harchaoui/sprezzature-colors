@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- `scripts/sync_palettes.py` reads the three palettes of deraison.ai through
+  `os_helper.http_request`, with a pause of 0.3 to 1.5 s between two
+  requests. An error status from the site exits 2 and names it. The floor
+  rises to `os-helper>=5.0.0`.
+
 ## [1.6.0] — 2026-12-29
 
 ### Changed (breaking)

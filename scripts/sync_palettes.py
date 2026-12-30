@@ -29,17 +29,23 @@ from __future__ import annotations
 
 import csv
 import io
+import random
 import sys
-import urllib.request
+import time
 from pathlib import Path
 
 import click
+import os_helper as osh
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _click import run_command, sprezzature_command  # noqa: E402
 
 #: Where the site publishes its CSVs.
 SITE: str = "https://deraison.ai/colors/"
+
+#: Seconds to wait between two requests to the site, drawn at random in this
+#: range: three GETs back to back is a burst, however small.
+PAUSE_S: tuple[float, float] = (0.3, 1.5)
 
 #: The three palettes, in the order the site shows them.
 THEMES: tuple[str, ...] = ("corporate", "academic", "print")
@@ -92,12 +98,19 @@ def _read(source: str, name: str) -> str:
     upload converts them. Without this, the copy would change on every sync
     depending on where it was read from.
     """
-    if source.startswith(("http://", "https://")):
-        with urllib.request.urlopen(source.rstrip("/") + "/" + name, timeout=30) as resp:
-            text = resp.read().decode("utf-8")
+    if _remote(source):
+        # raise_for_status turns a 404 into an OSError. The body is decoded
+        # strictly: a Latin-1 file must fail, not lose its accents.
+        answer = osh.http_request(source.rstrip("/") + "/" + name, timeout=30)
+        text = answer.raise_for_status().body.decode("utf-8")
     else:
         text = (Path(source).expanduser() / name).read_text(encoding="utf-8")
     return text.replace("\r\n", "\n")
+
+
+def _remote(source: str) -> bool:
+    """Say whether *source* is the site's URL rather than a directory."""
+    return source.startswith(("http://", "https://"))
 
 
 @sprezzature_command(
@@ -113,8 +126,10 @@ def _read(source: str, name: str) -> str:
 def _command(source: str) -> int:
     """Copy, derive, and report each file written."""
     texts: dict[str, str] = {}
-    for theme in THEMES:
+    for i, theme in enumerate(THEMES):
         name = f"palette-{theme}.csv"
+        if i and _remote(source):
+            time.sleep(random.uniform(*PAUSE_S))
         try:
             texts[name] = _read(source, name)
         # UnicodeDecodeError is a ValueError, not an OSError: a file saved in

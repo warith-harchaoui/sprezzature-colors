@@ -9,8 +9,10 @@ is ``scripts/sync_palettes.py``'s job, run when the site changes.
 from __future__ import annotations
 
 import csv
+import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -173,3 +175,71 @@ def test_a_caller_editing_the_rows_does_not_repaint_the_process() -> None:
         again = load()
         assert again[0]["Hexcode"] == original
         assert len(again) == len(rows) - 1
+
+
+def _this_checkouts_sync() -> ModuleType:
+    """Load ``scripts/sync_palettes.py`` from this checkout, by its path.
+
+    ``import sync_palettes`` takes the first one on ``sys.path``. An editable
+    install of another checkout puts its own ``scripts/`` there first as soon
+    as one of its modules is imported, so a test run from a worktree would
+    patch that copy.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "sync_palettes_of_this_checkout", REPO / "scripts" / "sync_palettes.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_site_is_read_through_os_helper_with_a_pause_between_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three GETs to one server go out with a jittered pause between them.
+
+    They went out back to back. The answer is read as strict UTF-8, as before,
+    with the site's ``\\r\\n`` turned into ``\\n``.
+    """
+    import os_helper as osh
+
+    sync_palettes = _this_checkouts_sync()
+    asked: list[str] = []
+    paused: list[float] = []
+
+    def http_request(url: str, **kwargs: object) -> osh.HttpResponse:
+        asked.append(url)
+        name = url.rsplit("/", 1)[1]
+        body = (REPO / "references" / name).read_bytes().replace(b"\n", b"\r\n")
+        return osh.HttpResponse(200, body, url=url)
+
+    monkeypatch.setattr(sync_palettes.osh, "http_request", http_request)
+    monkeypatch.setattr(sync_palettes.time, "sleep", paused.append)
+    monkeypatch.setattr(sync_palettes, "REPO", tmp_path)
+    monkeypatch.setattr(sync_palettes, "TARGETS", (tmp_path / "references",))
+    (tmp_path / "references").mkdir()
+
+    assert sync_palettes.main(["--source", "https://example.invalid/colors/"]) == 0
+    assert asked == [f"https://example.invalid/colors/palette-{t}.csv" for t in THEMES]
+    assert len(paused) == len(THEMES) - 1
+    assert all(sync_palettes.PAUSE_S[0] <= s <= sync_palettes.PAUSE_S[1] for s in paused)
+    for theme in THEMES:
+        name = f"palette-{theme}.csv"
+        assert (tmp_path / "references" / name).read_bytes() == (REPO / "references" / name).read_bytes()
+
+
+def test_an_error_status_from_the_site_answers_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A 404 is refused, named, and nothing is written."""
+    import os_helper as osh
+
+    sync_palettes = _this_checkouts_sync()
+    monkeypatch.setattr(
+        sync_palettes.osh, "http_request", lambda url, **kw: osh.HttpResponse(404, b"", url=url)
+    )
+    before = (REPO / "references" / "palette.csv").read_bytes()
+    assert sync_palettes.main(["--source", "https://example.invalid/colors/"]) == 2
+    assert "HTTP 404" in capsys.readouterr().err
+    assert (REPO / "references" / "palette.csv").read_bytes() == before
