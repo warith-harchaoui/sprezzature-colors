@@ -36,4 +36,5 @@ Not this one when: the markup has structural defects rather than a colour questi
 - `color-blind safe`
 - `protanopia / tritanopia`
 - `generate palette`
+- `does my link stand out from the text`
 

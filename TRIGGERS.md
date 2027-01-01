@@ -62,7 +62,7 @@ tools.
 |---|---|---|---|
 | `health` | "is the colour server up" (diagnosis only) | nothing | `{"status": "ok"}` |
 | `get_palette` | "what are our colours" | nothing | every palette row: `Base` name, `Hexcode`, `LightHex`, `Emotion`, `Concepts`, positive and negative psychology |
-| `check_contrast` | "is this pair readable" | `pairs`: `foreground`, `background`, `level` (AA or AAA), `size` (normal or large) | per pair: `ratio`, `required`, `passes` |
+| `check_contrast` | "is this pair readable", "does my link stand out from the text around it" (3:1, WCAG G183: the link colour as `foreground`, the text colour as `background`, `size` large) | `pairs`: `foreground`, `background`, `level` (AA or AAA), `size` (normal or large) | per pair: `ratio`, `required`, `passes` |
 | `simulate_color_blindness` | "what does a colour-blind viewer see" | `colors`, optional `kinds` | per colour: the perceived hex for each deficiency |
 | `adjust_lightness` | "a lighter or darker version" | `colors`, `amount` from -1 to 1 (default 0.1) | per colour: the adjusted hex |
 | `get_color_psychology` | "what does this colour connote" | `color` (hex or palette name) | positive and negative associations, plus the emotion table; 404 when the colour has no entry |

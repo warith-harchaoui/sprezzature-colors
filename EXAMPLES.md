@@ -182,6 +182,20 @@ sc.lighten("#0088FF", 0.15)                                          # -> "#4CB9
 sc.print_palette()["Blue"]                                           # -> "#437DB5"
 ```
 
+A link inside a sentence with no underline passes WCAG 1.4.1 only when its
+colour keeps a ratio of 3:1 with the text around it (technique G183); the
+`large` threshold of AA is that 3:1. The link's colour also needs
+4.5:1 on the background, as any text does:
+
+```python
+sc.contrast_ratio_hex("#1D4ED8", "#1F2937")                         # -> 2.19: fails G183
+sc.meets_wcag("#0088FF", "#1F2937", level="AA", size="large")       # -> True: 4.17 against the text
+sc.meets_wcag("#0088FF", "#FFFFFF", level="AA")                     # -> False: 3.52 on white
+```
+
+sprezzature-ui's `audit-tells` reports such a link as `TELL013`, since it
+cannot resolve colours; these two calls settle it.
+
 The `Color` wrapper gives a chainable form of the same functions. It is not
 re-exported by `sprezzature_colors`; import it from the module that holds the
 implementation:
