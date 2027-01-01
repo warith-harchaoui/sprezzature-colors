@@ -43,16 +43,15 @@ Colour requests then come in seven shapes. The set is closed.
 | The user is… | Call | Typical phrasings (English / French) |
 |---|---|---|
 | **judging a pair**: will this text be readable on this background | `check_contrast`, or `sprezzature-colors-contrast` for a whole palette file | "does this pass WCAG", "contrast audit", "is my palette accessible", « est-ce lisible », « ça passe en AA ? » |
-| **judging a distinction**: will colour-blind readers tell these apart | `simulate_color_blindness` for colours, `sprezzature-colors-cvd` for an image | "colourblind preview", "deuteranopia", "is this CVD-safe", « daltonisme », « et pour un daltonien ? » |
+| **judging a distinction**: will colour-blind readers tell these apart | `check_series_colors` for the series of a chart, `simulate_color_blindness` to see a colour as they do, `sprezzature-colors-cvd` for an image | "colourblind preview", "deuteranopia", "is this CVD-safe", « daltonisme », « et pour un daltonien ? » |
 | **choosing a colour**: needs one, by name or by feeling | `get_palette`, `search_concepts` | "our brand colours", "the palette", "something that says trust", « une couleur qui inspire confiance » |
 | **varying a colour**: a lighter, darker or hover twin | `adjust_lightness` | "lighter version", "hover state", "darken it slightly", « éclaircir », « une variante plus sombre » |
 | **interpreting a colour**: what does this one connote | `get_color_psychology` | "what does blue convey", "is red wrong here", « que signifie cette couleur » |
 | **levelling a palette**: the same names, for one kind of viewer | `sprezzature-colors-levels` | "high-contrast palette", "a palette for deuteranopes", "monochrome version", « palette fort contraste » |
 | **exporting a palette**: tokens for a build | `sprezzature-colors-palette-to-tailwind` | "palette to Tailwind", "generate tailwind.config.js", "Okabe-Ito tokens", « exporter la palette » |
 
-The last two, and the image half of the second, are **file** jobs: they read
-or write a file, so they live on the command line and not among the MCP
-tools.
+The last two, like the image half of the second, work on a file on the command
+line. Over HTTP and MCP the same jobs take and return the content itself.
 
 ---
 
@@ -64,11 +63,13 @@ tools.
 | `get_palette` | "what are our colours" | nothing | every palette row: `Base` name, `Hexcode`, `LightHex`, `Emotion`, `Concepts`, positive and negative psychology |
 | `check_contrast` | "is this pair readable", "does my link stand out from the text around it" (3:1, WCAG G183: the link colour as `foreground`, the text colour as `background`, `size` large) | `pairs`: `foreground`, `background`, `level` (AA or AAA), `size` (normal or large) | per pair: `ratio`, `required`, `passes` |
 | `simulate_color_blindness` | "what does a colour-blind viewer see" | `colors`, optional `kinds` | per colour: the perceived hex for each deficiency |
+| `check_series_colors` | "can a deuteranope tell these lines apart", « mes séries se confondent-elles pour un daltonien » | `series`: names to colours | every pair, closest first: difference in normal vision and under each deficiency, `verdict` (`merged`, `close`, `apart`); `merged`, the count |
 | `adjust_lightness` | "a lighter or darker version" | `colors`, `amount` from -1 to 1 (default 0.1) | per colour: the adjusted hex |
 | `get_color_psychology` | "what does this colour connote" | `color` (hex or palette name) | positive and negative associations, plus the emotion table; 404 when the colour has no entry |
 | `search_concepts` | "which colour says this" | `keyword` | palette hex codes associated with the concept, possibly none |
 | `sprezzature-colors-contrast` | "audit this palette file" | `--palette`, `--target`, `--fix`, `--json`, `--all-pairs` | one line per pair; exit 1 on any failing pair, 2 when nothing could be checked |
 | `sprezzature-colors-cvd` | "show me this screenshot as a colour-blind viewer sees it" | an image, `--types`, `--grid`, `--grayscale`, `--out` | PNG files beside the source, always named `.png` |
+| `sprezzature-colors-series` | "check the colours of my chart" | `NAME=COLOUR` or colours, `--theme`, `--all`, `--json` | one line per pair to look at; exit 1 when a pair merges, 2 with fewer than two colours |
 | `sprezzature-colors-levels` | "the palette at this accessibility level" | `--level`, `--csv` | name, hex and contrast against white, per colour |
 | `sprezzature-colors-palette-to-tailwind` | "the palette as Tailwind tokens" | `--emit`, `--with-dark`, `--include-neutrals`, `--theme`, `--out` | a `brand` block or a full `tailwind.config.js` |
 | `sprezzature-colors tools` | "which colour tools run on this machine" | nothing | one line per tool, ready or not |
@@ -92,12 +93,13 @@ makes for each page) are served by the FastAPI app `sprezzature_colors.api`.
 | Server liveness | — | — | `GET /health` | `health` |
 | The house palette | `sc.load_palette()`, `sc.palette_names()`, `sc.name_to_hex()` | — | `GET /v1/palette` | `get_palette` |
 | WCAG contrast | `sc.contrast_ratio_hex()`, `sc.meets_wcag()` | `sprezzature-colors-contrast` (`contrast`) | `POST /v1/contrast` | `check_contrast` |
-| Colour-vision simulation | `sc.simulate_pixel()`, `sc.CVD_MATRICES` | `sprezzature-colors-cvd` (`cvd`), on images | `POST /v1/cvd`, on colours | `simulate_color_blindness` |
+| Colour-vision simulation | `sc.simulate_pixel()`, `sc.CVD_MATRICES` | `sprezzature-colors-cvd` (`cvd`), on images | `POST /v1/cvd` on colours, `POST /v1/cvd-image` on an image | `simulate_color_blindness`, `simulate_image_color_blindness` |
 | Perceptual lighten / darken | `sc.lighten()`, `sc.darken()` | — | `POST /v1/adjust` | `adjust_lightness` |
 | Colour → connotations | `sc.psychology_for()`, `sc.emotions()` | — | `GET /v1/psychology/{color}` | `get_color_psychology` |
 | Concept → colours | `sc.concept_search()`, `sc.emotion_to_hex()` | — | `GET /v1/concepts?keyword=` | `search_concepts` |
-| Palette remapped to an accessibility level | — | `sprezzature-colors-levels` (`levels`) | — | *(not an MCP tool)* |
-| Palette CSV → Tailwind config | `sc.apple_palette()`, `sc.academic_palette()` (data only) | `sprezzature-colors-palette-to-tailwind` (`palette-to-tailwind`) | — | *(not an MCP tool)* |
+| Series a colour-blind reader merges | `sc.compare_series()`, `sc.color_difference()` | `sprezzature-colors-series` (`series`) | `POST /v1/series` | `check_series_colors` |
+| Palette remapped to an accessibility level | `sc.apply_level()` | `sprezzature-colors-levels` (`levels`) | `POST /v1/levels` | `apply_accessibility_level` |
+| Palette CSV → Tailwind config | `sc.apple_palette()`, `sc.academic_palette()` (data only) | `sprezzature-colors-palette-to-tailwind` (`palette-to-tailwind`) | `GET /v1/tailwind` | `export_tailwind` |
 | Which tools can run here | — | `sprezzature-colors tools` | — | *(not an MCP tool)* |
 | The skill an agent reads | `sc.skill_path()` | `sprezzature-colors-skill` (`skill`) | — | *(not an MCP tool)* |
 
@@ -106,12 +108,8 @@ The server is `sprezzature-colors-mcp` (default `127.0.0.1:8000`, endpoint
 `sprezzature_colors/skill/`; `sprezzature-colors-skill --install` copies it
 into `~/.claude/skills` (`--agent opencode` for `~/.opencode/skills`).
 
-The gaps are deliberate. The two CLI-only jobs write project files from a
-palette CSV; an HTTP tool that returns a config an agent must then write by
-hand is worse than the command that writes it. And `simulate_color_blindness`
-takes colours, while the CLI takes a whole **image**: for "what does this
-screenshot look like to a colour-blind user", the command is the answer, not
-the tool.
+The two rows without a route answer questions about this machine: which tools
+run here, which skill is installed.
 
 ---
 

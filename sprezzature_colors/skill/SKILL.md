@@ -34,7 +34,7 @@ metadata:
 | Surface | Entry point |
 |---|---|
 | Library | `import sprezzature_colors as sc` |
-| Command line | `sprezzature-colors <tool>` (click front door: the tools `contrast`, `cvd`, `levels`, `palette-to-tailwind`; the colour questions `check`, `simulate`, `adjust`, `palette`, `psychology`, `concepts`; then `tools`, `skill`), or `sprezzature-colors-contrast`, `-cvd`, `-levels`, `-palette-to-tailwind` |
+| Command line | `sprezzature-colors <tool>` (click front door: the tools `contrast`, `cvd`, `series`, `levels`, `palette-to-tailwind`; the colour questions `check`, `simulate`, `adjust`, `palette`, `psychology`, `concepts`; then `tools`, `skill`), or `sprezzature-colors-contrast`, `-cvd`, `-levels`, `-palette-to-tailwind` |
 | HTTP (HyperText Transfer Protocol, the language a browser and a server speak each time a page loads) API (application programming interface, the requests one program can send another, such as render this chart) | `uvicorn sprezzature_colors.api:app`, or `docker compose up` in the package repository |
 | MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server | `sprezzature-colors-mcp` (default `127.0.0.1:8000`, endpoint `/mcp`) |
 | Skill | this file, shipped in the package at `sprezzature_colors/skill/` (`sprezzature_colors.skill_path()`); `sprezzature-colors-skill [--install] [--agent claude\|opencode] [--path]`, or `sprezzature-colors skill` |
@@ -66,6 +66,7 @@ your brand. Loop a designer in for the final call.
 |---|---|---|
 | `sprezzature-colors-contrast` | WCAG (Web Content Accessibility Guidelines, the international rules a web page must follow to be usable by people with disabilities) ratio violations on (label × surface) pairs; suggests nearest OKLCH-neighbour fix | does not verify brand identity or tonal hierarchy. The fix is a hint, not a final decision. |
 | `sprezzature-colors-cvd` | how a surface looks to a protanope / deuteranope / tritanope (MACHADO et al. 2009 matrices, full severity), plus an optional grayscale render. Catches red/green pairing before ship. | does not test motion sensitivity, low-vision blur, or contrast sensitivity beyond color. |
+| `sprezzature-colors-series` | the colours of a chart's series compared two by two (CIEDE2000), in normal vision and under each deficiency; names the pairs that merge | says nothing of labels, dashes or shapes, which separate two series when their colours do not. |
 | `sprezzature-colors-levels` | the palette remapped to `universal`, `high-contrast` (7:1), `monochrome`, `deuteranopia`, `protanopia` or `tritanopia`, keeping every colour name | a level is an option for a known need, not a replacement for an accessible default. |
 | `_colors.py` | shared primitives: sRGB ↔ linear, hex parsing, alpha compositing, WCAG luminance / contrast, OKLab / OKLCH (Björn OTTOSSON), CVD matrices, perceptual `lighten` / `darken`, palette and psychology accessors | not a full-blown color library — no CMYK (cyan, magenta, yellow, black: the four inks of a printing press), no Lab D50, no gamut mapping beyond the OKLCH L axis search. |
 
@@ -75,6 +76,7 @@ your brand. Loop a designer in for the final call.
 |---|---|---|
 | "contrast audit" / "WCAG ratio" / "is my palette accessible" | `sprezzature-colors-contrast`; MCP `check_contrast` for single pairs | `sprezzature-colors-contrast [--palette p.json] [--target 4.5\|7\|3] [--fix] [--json]`, where `--json` prints one envelope `{ok, data, error}`; HTTP `POST /v1/audit`, MCP `audit_palette`. `--target` runs from 1 to 21. Walks the (label, surface) pairs that co-occur in a rendered theme (`--all-pairs` for the full cross-product), suggests OKLCH-neighbour fix. Exit 0 all pass, 1 a pair fails, 2 nothing could be checked (no key matched `label-` / `brand-` against `surface-`, or the palette is unreadable). |
 | "color blind preview" / "CVD check" / "how does this look to a deuteranope" | `sprezzature-colors-cvd`; MCP `simulate_image_color_blindness` for an image, `simulate_color_blindness` for colours | `sprezzature-colors-cvd <image> [--types prot,deut,trit] [--grid] [--grayscale] [--out PATH]`. Renders protanopia / deuteranopia / tritanopia, one `<stem>-<type>.png` each (always PNG, whatever the source's extension). |
+| "are these series colour-blind safe" / "can a deuteranope tell these lines apart" / "check my chart colours" | `sprezzature-colors-series`; MCP `check_series_colors` | `sprezzature-colors-series NAME=COLOUR … [--theme corporate\|academic\|print] [--all] [--json]`. Exit 1 when a pair merges. Run it on the colours of every chart with two series or more. |
 | "high-contrast palette" / "a palette for deuteranopes" / "monochrome version" | `sprezzature-colors-levels`; MCP `apply_accessibility_level` | `sprezzature-colors-levels --level <level> [--theme corporate\|academic\|print] [--csv palette.csv] [--bg COLOUR]`. Prints name, hex and contrast against `--bg` (white by default) per colour. On a dark background the marks move lighter. |
 | "what's the hex for Red" / "give me an emotion color" / "Apple palette" | library accessors; MCP `get_palette`, `search_concepts`, `get_color_psychology` | `import sprezzature_colors as sc`, then `sc.name_to_hex`, `sc.emotion_to_hex`, `sc.concept_search`, `sc.psychology_for`, `sc.apple_palette` |
 | "lighten this color" / "darken" / "tint" / "shade" | `sc.lighten` / `sc.darken`; MCP `adjust_lightness` | OKLCH L-axis shift; hue and chroma preserved (unlike a naïve RGB offset). |
@@ -156,7 +158,7 @@ emitter, two audit-side gates, all backed by the same CSV (comma-separated value
 | Mode | Tool | Purpose |
 |---|---|---|
 | **Make** — emit Tailwind config from the curated palette | `sprezzature-colors-palette-to-tailwind` | Render one palette (`--theme`) as a `theme.extend.colors` block (default) or a complete `tailwind.config.js`. |
-| **Audit** — gate before ship | `sprezzature-colors-contrast`, `sprezzature-colors-cvd` | WCAG ratio audit with **suggest-only** OKLCH-neighbour fix; CVD simulation (protanopia / deuteranopia / tritanopia). |
+| **Audit** — gate before ship | `sprezzature-colors-contrast`, `sprezzature-colors-series`, `sprezzature-colors-cvd` | WCAG ratio audit with **suggest-only** OKLCH-neighbour fix; CVD simulation (protanopia / deuteranopia / tritanopia). |
 
 **Note on `--fix` semantics.** Other sprezzature-* auditors (`sprezzature-ux-laws-audit --fix`, `sprezzature-accessibility-lint --fix`, `sprezzature-publish-lint --fix`) apply mechanical edits in place: adding `min-h-11`, stripping redundant ARIA (Accessible Rich Internet Applications, HTML attributes that tell a screen reader what an element is, such as role="dialog") attributes, chunking digits. `sprezzature-colors-contrast --fix` is intentionally **suggest-only** because changing a brand hex is a design decision, not a mechanical repair. The script proposes the nearest accessible OKLCH neighbour for each failing pair; a human reviews and applies. This asymmetry is by design; do not "harmonise" it without a designer in the loop.
 
@@ -221,6 +223,7 @@ sprezzature-colors-palette-to-tailwind \
 
 # Then audit the resulting palette.
 sprezzature-colors-contrast --palette palette.json --fix  # WCAG ratios; palette.json holds your label-/brand-/surface- tokens
+sprezzature-colors-series Sales=#0072B2 Costs=#E69F00      # do two series merge for a colour-blind reader?
 sprezzature-colors-cvd screenshot.png --grid              # CVD pass
 sprezzature-accessibility-lint public/                    # static a11y gate
 ```
@@ -259,6 +262,7 @@ sub-command of the `sprezzature-colors` front door.
 |---|---|---|
 | `audit_contrast.py` → `sprezzature-colors-contrast` | click (base install) | WCAG contrast audit + OKLCH-neighbour fix suggester. Hint to designer, not final decision. |
 | `simulate_cvd.py` → `sprezzature-colors-cvd` | click + Pillow (base install) | Protanopia / deuteranopia / tritanopia rendering (MACHADO matrices), optional grayscale. |
+| `series_pairs.py` → `sprezzature-colors-series` | click (base install) | Every pair of series colours in four visions, CIEDE2000 (`_difference.py`), exit 1 on a merged pair. |
 | `accessibility_levels.py` → `sprezzature-colors-levels` | click (base install) | The palette at one of six accessibility levels, same names. |
 | `_colors.py` | stdlib only | Shared color primitives: sRGB ↔ linear, hex ↔ RGB, OKLab / OKLCH, WCAG, CVD matrices, perceptual lighten / darken, palette accessors, `Color` class. Internal helper; not invoked directly via the CLI (command-line interface, a program you run by typing a command in a terminal) router. |
 | `palette_to_tailwind.py` → `sprezzature-colors-palette-to-tailwind` | click (base install) | Render `references/palette.csv` as a Tailwind v3+ `theme.extend.colors` block (`--emit theme`, default) or a complete `tailwind.config.js` (`--emit config`). Optional `--with-dark` for OKLCH-derived dark-mode variants; `--include-neutrals` opts in to Brown / Black / Gray / White. The make-side counterpart to `sprezzature-colors-contrast`: closes the CSV → emitted-config loop so brand tokens cannot drift. |

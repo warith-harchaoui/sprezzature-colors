@@ -12,10 +12,11 @@ Drop a [⭐️](https://github.com/warith-harchaoui/sprezzature-colors) on GitHu
 
 Take a button with light-gray text on a white background. To most people it reads fine. To someone with low vision, or in bright sunlight on a phone screen, the same button can be unreadable: the text and the background are too close in brightness for the eye to separate them. The same gap shows up when a chart uses red for "down" and green for "up": about 1 man in 12 has a form of color vision deficiency (CVD, the inability to tell certain hues apart, most often red from green) and sees both bars as the same color.
 
-This package gives four deterministic tools that catch these gaps before a design ships, rather than relying on someone happening to notice:
+This package gives deterministic tools that catch these gaps before a design ships, rather than relying on someone happening to notice:
 
 - **Contrast auditing.** Checks the (text, background) color pairs of a palette against the thresholds of the Web Content Accessibility Guidelines (WCAG, the standard body of rules for making web content usable by people with disabilities), and suggests a fix that stays visually close to the original color.
 - **Color-blindness simulation.** Renders an image the way a person with protanopia, deuteranopia, or tritanopia (the three forms of red, green and blue color blindness) would see it, plus an optional grayscale version.
+- **Series check.** Compares the colors of a chart's series two by two, as a reader with each deficiency sees them. It names the pairs that merge.
 - **Accessibility levels.** Remaps the house palette to one of six levels (universal, high-contrast, monochrome, and one per deficiency) while keeping every color's name.
 - **Tailwind palette export.** Writes the project's approved brand colors as a ready-to-use configuration block for Tailwind CSS (Cascading Style Sheets, the rules that set a web page's colors, fonts and spacing, such as "every heading in blue"), so every project in the stack draws from the same source instead of each one hand-copying hex codes.
 
@@ -29,7 +30,7 @@ The color arithmetic is written on the Python standard library. Pillow, a Python
 pip install sprezzature-colors
 ```
 
-That one line installs everything: the four tools, the command line (click), the image simulation (Pillow), the HTTP (HyperText Transfer Protocol, the request-and-reply exchange a browser makes each time it loads a page) API (Application Programming Interface, web addresses another program sends a request to and gets an answer from, served by FastAPI and uvicorn) and the MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server (fastapi-mcp). There is no feature extra. The only extra is `[dev]`, the test toolchain (pytest, ruff, mypy), for a source checkout:
+That one line installs everything: the tools, the command line (click), the image simulation (Pillow), the HTTP (HyperText Transfer Protocol, the request-and-reply exchange a browser makes each time it loads a page) API (Application Programming Interface, web addresses another program sends a request to and gets an answer from, served by FastAPI and uvicorn) and the MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server (fastapi-mcp). There is no feature extra. The only extra is `[dev]`, the test toolchain (pytest, ruff, mypy), for a source checkout:
 
 ```bash
 git clone https://github.com/warith-harchaoui/sprezzature-colors
@@ -53,17 +54,17 @@ The fifth surface is the skill: the folder an agent such as Claude Code or OpenC
 
 ## Command line
 
-### One front door, two spellings, four tools
+### One front door, two spellings
 
 ```bash
-sprezzature-colors --help             # the four tools, with what each does
+sprezzature-colors --help             # the tools, with what each does
 sprezzature-colors tools              # which tools can run on this machine
 sprezzature-colors contrast --fix     # run a tool through the front door
 make-colors contrast --fix            # the same command, historical name
 sprezzature-colors skill              # is the installed skill in step with this package?
 ```
 
-`make-colors` and `sprezzature-colors` resolve to the same click group, so they cannot drift. Its sub-commands are the tools `contrast`, `cvd`, `levels` and `palette-to-tailwind`; the questions on one or two colors `check`, `simulate`, `adjust`, `palette`, `psychology` and `concepts`, which answer what the HTTP routes and MCP tools of the same name answer; and `tools` and `skill`. The group answers `-V` / `--version`, and prints shell-completion lines for bash and zsh at the end of `--help`.
+`make-colors` and `sprezzature-colors` resolve to the same click group, so they cannot drift. Its sub-commands are the tools `contrast`, `cvd`, `series`, `levels` and `palette-to-tailwind`; the questions on one or two colors `check`, `simulate`, `adjust`, `palette`, `psychology` and `concepts`, which answer what the HTTP routes and MCP tools of the same name answer; and `tools` and `skill`. The group answers `-V` / `--version`, and prints shell-completion lines for bash and zsh at the end of `--help`.
 
 Each tool is also its own command, which is what a script or a pre-commit hook should call:
 
@@ -71,10 +72,11 @@ Each tool is also its own command, which is what a script or a pre-commit hook s
 |---|---|
 | `sprezzature-colors-contrast` | WCAG contrast audit of a palette |
 | `sprezzature-colors-cvd` | Color-blindness simulation of an image |
+| `sprezzature-colors-series` | Pairs of series colors a color-blind reader merges |
 | `sprezzature-colors-levels` | Palette remapped to an accessibility level |
 | `sprezzature-colors-palette-to-tailwind` | Palette exported as Tailwind configuration |
 
-These four parse their own flags; the front door hands every argument after the sub-command name to them unchanged. From a source checkout the same tools run as `python scripts/audit_contrast.py --fix`, one file per command.
+These commands parse their own flags; the front door hands every argument after the sub-command name to them unchanged. From a source checkout the same tools run as `python scripts/audit_contrast.py --fix`, one file per command.
 
 ### The skill
 
@@ -138,6 +140,35 @@ sprezzature-colors-cvd hero.png --types deut --grayscale
 ```
 
 `--types` takes full names or the shorthands `prot`, `deut` and `trit`, comma-separated. In per-type mode `--out` is a directory; with `--grid` it is a file. Missing directories are created.
+
+### Series of a chart
+
+```bash
+# Name the series, or give bare colors and palette names
+sprezzature-colors-series Sales=#D9534F Costs=#8A8A00
+sprezzature-colors-series '#0072B2' Orange '#009E73'
+
+# The eight hues of a palette, as JSON
+sprezzature-colors-series --theme academic --json
+```
+
+```text
+CIEDE2000, threshold 9
+
+  ✗ merged  Sales / Costs: 46.9 in normal vision, 7.0 with deuteranopia
+
+0 of 1 pairs apart, 1 merged.
+Change one colour of each merged pair, its lightness first. If the colours have to stay, label the series or give them dashes or shapes.
+```
+
+CIEDE2000 is the color difference of the International Commission on Illumination (CIE).
+One unit is about the smallest step an eye notices. Gregor AISCH published the rule in his
+[palette helper](https://github.com/gka/palettes): a pair merges when its difference is 9 or
+more in normal vision, under 9 in the simulation and divided by more than 5 on the way. The
+command exits 1 when a pair merges. Two blues that look alike to everybody are `close`, which
+is reported without failing.
+
+When the colors have to stay, label the series or give them dashes or shapes.
 
 ### Palette to Tailwind
 
@@ -233,6 +264,7 @@ curl -X POST localhost:8000/v1/contrast \
 | `POST /v1/audit` | `audit_palette` | The `sprezzature-colors-contrast` audit of a palette of roles, with fixes |
 | `POST /v1/levels` | `apply_accessibility_level` | A palette remapped to an accessibility level, measured against `bg` |
 | `GET /v1/tailwind` | `export_tailwind` | A house palette as a Tailwind configuration |
+| `POST /v1/series` | `check_series_colors` | The pairs of series colors a color-blind reader merges, out of every pair |
 | `POST /v1/cvd-image` | `simulate_image_color_blindness` | An image (base64, at most 12 megapixels) as each deficiency sees it |
 
 Every route that takes a color accepts any CSS color the browser paints: hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()` / `rgba()`, `hsl()` / `hsla()`, `hwb()`, `oklab()`, `oklch()`, the 148 CSS names and `transparent`, as well as a palette name such as `"Blue"`. A palette name wins over the CSS name it shares, so `"Blue"` is the house blue #0088FF on every surface, not CSS blue #0000FF. `lab()`, `lch()` and `color()` are refused with a message, and anything else is a 400. A list carries at most 2,000 items. Interactive documentation is at `/docs`.
@@ -267,6 +299,7 @@ The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoi
 | Alpha-aware compositing | Translucent `#RRGGBBAA` foregrounds composited before the ratio |
 | Fix suggestions | Nearest OKLCH neighbour that passes the threshold |
 | CVD simulation | MACHADO et al. 2009 matrices (protanopia, deuteranopia, tritanopia) |
+| Series check | CIEDE2000 between every pair of series colors, in normal vision and under the three deficiencies |
 | Grayscale luminance check | Relative-luminance gray to catch hue-only distinctions |
 | Tailwind theme export | `brand` block or full `module.exports` config, corporate, academic or print |
 | Accessibility levels | universal / high-contrast / monochrome / CVD-specific palette remapping |
@@ -278,7 +311,7 @@ The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoi
 
 ## The one channel that survives
 
-Four tools, one idea underneath them.
+One idea underneath every tool.
 
 A colour has three parts you can move: hue, how saturated it is, and how light
 it is. Red-green colour blindness takes hue away. Grayscale printing takes

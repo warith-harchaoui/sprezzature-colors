@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- `sprezzature-colors-series` compares the colours of a chart's series two by
+  two, in normal vision and under protanopia, deuteranopia and tritanopia. It
+  names the pairs a colour-blind reader merges and exits 1 when there is one.
+  The contrast audit never compared two data colours, so a red line beside a
+  green one passed every check. The distance is CIEDE2000
+  (`scripts/_difference.py`, equal to scikit-image on 20,000 random pairs); the
+  rule is the one Gregor AISCH published in his palette helper. Also
+  `sc.compare_series`, `sc.color_difference`, `POST /v1/series` and the MCP tool
+  `check_series_colors`.
+- On the three palettes of deraison.ai/colors the check finds merged pairs: one
+  in academic (Green and Pink), four in print, five in corporate. A chart that
+  uses such a pair needs labels, dashes or shapes as well.
+
 ### Changed
 
 - `scripts/sync_palettes.py` reads the three palettes of deraison.ai through

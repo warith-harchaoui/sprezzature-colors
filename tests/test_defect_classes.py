@@ -322,6 +322,7 @@ def test_http_image_pixels_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 SURFACES: dict[str, str] = {
     "contrast": "audit_palette",
     "cvd": "simulate_image_color_blindness",
+    "series": "check_series_colors",
     "levels": "apply_accessibility_level",
     "palette-to-tailwind": "export_tailwind",
     "check": "check_contrast",

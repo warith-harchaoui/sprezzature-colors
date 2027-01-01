@@ -12,10 +12,11 @@ Laissez une [⭐️](https://github.com/warith-harchaoui/sprezzature-colors) sur
 
 Prenons un bouton avec un texte gris clair sur fond blanc. Pour la plupart des gens, il se lit sans effort. Pour une personne malvoyante, ou en plein soleil sur l'écran d'un téléphone, le même bouton peut devenir illisible : le texte et le fond sont trop proches en luminosité pour que l'œil les sépare. Le même écart apparaît quand un graphique utilise le rouge pour « en baisse » et le vert pour « en hausse » : environ un homme sur douze présente une forme de déficience de la vision des couleurs (le fait de ne pas distinguer certaines teintes, le plus souvent le rouge du vert) et voit les deux barres de la même couleur.
 
-Ce paquet fournit quatre outils déterministes pour repérer ces écarts avant qu'une maquette ne parte en production, plutôt que de compter sur le hasard d'une remarque :
+Ce paquet fournit des outils déterministes pour repérer ces écarts avant qu'une maquette ne parte en production, plutôt que de compter sur le hasard d'une remarque :
 
 - **Audit de contraste.** Vérifie les paires (texte, fond) d'une palette par rapport aux seuils des Règles pour l'accessibilité des contenus web (*Web Content Accessibility Guidelines* ou WCAG, le corpus de règles de référence pour rendre un contenu web utilisable par des personnes en situation de handicap), et propose une correction qui reste visuellement proche de la couleur d'origine.
 - **Simulation de daltonisme.** Génère l'image telle que la verrait une personne atteinte de protanopie, deutéranopie ou tritanopie (les trois formes de daltonisme, respectivement liées au rouge, au vert et au bleu), avec en option une version en niveaux de gris.
+- **Contrôle des séries.** Compare deux à deux les couleurs des séries d'un graphique, telles que les voit un lecteur atteint de chaque déficience, puis nomme les paires qui se confondent.
 - **Niveaux d'accessibilité.** Transpose la palette maison vers l'un de six niveaux (universel, fort contraste, monochrome, et un par déficience) en gardant le nom de chaque couleur.
 - **Export de palette Tailwind.** Écrit les couleurs de marque validées du projet sous forme d'un bloc de configuration prêt à l'emploi pour Tailwind CSS (*Cascading Style Sheets*, les règles qui fixent couleurs, polices et marges d'une page web, comme « tous les titres en bleu »), pour que chaque projet de la suite parte de la même source plutôt que de recopier des codes hexadécimaux à la main.
 
@@ -29,7 +30,7 @@ Le calcul des couleurs est écrit sur la seule bibliothèque standard de Python.
 pip install sprezzature-colors
 ```
 
-Cette seule ligne installe tout : les quatre outils, la ligne de commande (click), la simulation sur image (Pillow), l'API (*Application Programming Interface*, des adresses web auxquelles un autre programme envoie une requête et dont il reçoit une réponse) HTTP (*HyperText Transfer Protocol*, l'échange question-réponse qu'un navigateur fait pour chaque page qu'il charge), servie par FastAPI et uvicorn, et le serveur MCP (Model Context Protocol, le protocole par lequel les agents IA appellent des outils en français), servi par fastapi-mcp. Il n'y a aucun extra de fonctionnalité. Le seul extra est `[dev]`, la chaîne de test (pytest, ruff, mypy), pour un dépôt cloné :
+Cette seule ligne installe tout : les outils, la ligne de commande (click), la simulation sur image (Pillow), l'API (*Application Programming Interface*, des adresses web auxquelles un autre programme envoie une requête et dont il reçoit une réponse) HTTP (*HyperText Transfer Protocol*, l'échange question-réponse qu'un navigateur fait pour chaque page qu'il charge), servie par FastAPI et uvicorn, et le serveur MCP (Model Context Protocol, le protocole par lequel les agents IA appellent des outils en français), servi par fastapi-mcp. Il n'y a aucun extra de fonctionnalité. Le seul extra est `[dev]`, la chaîne de test (pytest, ruff, mypy), pour un dépôt cloné :
 
 ```bash
 git clone https://github.com/warith-harchaoui/sprezzature-colors
@@ -53,17 +54,17 @@ La cinquième surface est le skill : le dossier qu'un agent comme Claude Code ou
 
 ## Ligne de commande
 
-### Une porte d'entrée, deux orthographes, quatre outils
+### Une porte d'entrée, deux orthographes
 
 ```bash
-sprezzature-colors --help             # les quatre outils, et ce que fait chacun
+sprezzature-colors --help             # les outils, avec ce que fait chacun
 sprezzature-colors tools              # quels outils tournent sur cette machine
 sprezzature-colors contrast --fix     # lancer un outil par la porte d'entrée
 make-colors contrast --fix            # la même commande, sous le nom historique
 sprezzature-colors skill              # le skill installé est-il à jour avec ce paquet ?
 ```
 
-`make-colors` et `sprezzature-colors` désignent le même groupe click, donc ils ne peuvent pas diverger. Ses sous-commandes sont les outils `contrast`, `cvd`, `levels` et `palette-to-tailwind` ; les questions sur une ou deux couleurs `check`, `simulate`, `adjust`, `palette`, `psychology` et `concepts`, qui répondent comme les routes HTTP et les outils MCP du même nom ; enfin `tools` et `skill`. Le groupe répond à `-V` / `--version`, et affiche à la fin de `--help` les lignes de complétion pour bash et zsh.
+`make-colors` et `sprezzature-colors` désignent le même groupe click, donc ils ne peuvent pas diverger. Ses sous-commandes sont les outils `contrast`, `cvd`, `series`, `levels` et `palette-to-tailwind` ; les questions sur une ou deux couleurs `check`, `simulate`, `adjust`, `palette`, `psychology` et `concepts`, qui répondent comme les routes HTTP et les outils MCP du même nom ; enfin `tools` et `skill`. Le groupe répond à `-V` / `--version`, et affiche à la fin de `--help` les lignes de complétion pour bash et zsh.
 
 Chaque outil est aussi sa propre commande, et c'est ce qu'un script ou un crochet de pré-commit devrait appeler :
 
@@ -71,10 +72,11 @@ Chaque outil est aussi sa propre commande, et c'est ce qu'un script ou un croche
 |---|---|
 | `sprezzature-colors-contrast` | Audit de contraste WCAG d'une palette |
 | `sprezzature-colors-cvd` | Simulation de daltonisme sur une image |
+| `sprezzature-colors-series` | Paires de couleurs de séries qu'un lecteur daltonien confond |
 | `sprezzature-colors-levels` | Palette transposée vers un niveau d'accessibilité |
 | `sprezzature-colors-palette-to-tailwind` | Palette exportée en configuration Tailwind |
 
-Ces quatre commandes lisent leurs propres options ; la porte d'entrée leur transmet tels quels tous les arguments qui suivent le nom de la sous-commande. Depuis un dépôt cloné, les mêmes outils s'écrivent `python scripts/audit_contrast.py --fix`, un fichier par commande.
+Ces commandes lisent leurs propres options ; la porte d'entrée leur transmet tels quels tous les arguments qui suivent le nom de la sous-commande. Depuis un dépôt cloné, les mêmes outils s'écrivent `python scripts/audit_contrast.py --fix`, un fichier par commande.
 
 ### Le skill
 
@@ -138,6 +140,27 @@ sprezzature-colors-cvd hero.png --types deut --grayscale
 ```
 
 `--types` accepte les noms complets ou les abréviations `prot`, `deut` et `trit`, séparés par des virgules. En mode par type, `--out` est un dossier ; avec `--grid`, c'est un fichier. Les dossiers manquants sont créés.
+
+### Séries d'un graphique
+
+```bash
+# Nommer les séries, ou donner des couleurs et des noms de la palette
+sprezzature-colors-series Ventes=#D9534F Coûts=#8A8A00
+sprezzature-colors-series '#0072B2' Orange '#009E73'
+
+# Les huit teintes d'une palette, en JSON
+sprezzature-colors-series --theme academic --json
+```
+
+CIEDE2000 est l'écart de couleur de la Commission internationale de l'éclairage (CIE). Une
+unité vaut à peu près le plus petit pas qu'un œil remarque. Gregor AISCH a publié la règle
+dans son [outil de palettes](https://github.com/gka/palettes) : une paire se confond quand son
+écart atteint 9 en vision normale, tombe sous 9 dans la simulation et se trouve divisé par
+plus de 5. La commande sort alors avec le code 1. Deux bleus que tout le monde confond sont
+marqués `close`, un simple signalement.
+
+Quand les couleurs doivent rester, étiquetez les séries ou distinguez-les par des tirets ou des
+formes.
 
 ### Palette vers Tailwind
 
@@ -233,6 +256,7 @@ curl -X POST localhost:8000/v1/contrast \
 | `POST /v1/audit` | `audit_palette` | L'audit de `sprezzature-colors-contrast` sur une palette de rôles, avec correctifs |
 | `POST /v1/levels` | `apply_accessibility_level` | Une palette ramenée à un niveau d'accessibilité, mesurée contre `bg` |
 | `GET /v1/tailwind` | `export_tailwind` | Une palette maison en configuration Tailwind |
+| `POST /v1/series` | `check_series_colors` | Parmi toutes les paires de couleurs de séries, celles qu'un lecteur daltonien confond |
 | `POST /v1/cvd-image` | `simulate_image_color_blindness` | Une image (en base64, 12 mégapixels au plus) telle que la voit chaque déficience |
 
 Chaque route qui prend une couleur accepte toute couleur CSS que peint un navigateur : hexadécimal (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()` / `rgba()`, `hsl()` / `hsla()`, `hwb()`, `oklab()`, `oklch()`, les 148 noms CSS et `transparent`, ainsi qu'un nom de la palette comme `"Blue"`. Un nom de la palette l'emporte sur le nom CSS qu'il partage, si bien que `"Blue"` donne le bleu maison #0088FF sur toutes les surfaces, et non le bleu CSS #0000FF. `lab()`, `lch()` et `color()` sont refusés avec un message, et tout le reste est une erreur 400. Une liste porte au plus 2 000 éléments. La documentation interactive est sous `/docs`.
@@ -267,6 +291,7 @@ Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le p
 | Composition alpha | Premiers plans translucides `#RRGGBBAA` composités avant le calcul du ratio |
 | Suggestions de correction | Voisin OKLCH le plus proche qui franchit le seuil |
 | Simulation de daltonisme | Matrices de MACHADO et al. 2009 (protanopie, deutéranopie, tritanopie) |
+| Contrôle des séries | CIEDE2000 entre les couleurs de séries prises deux à deux, en vision normale et sous les trois déficiences |
 | Vérification en niveaux de gris | Luminance relative, pour détecter les distinctions qui reposent sur la teinte seule |
 | Export palette Tailwind | Bloc `brand` ou configuration `module.exports` complète, palette entreprise, académique ou d'impression |
 | Niveaux d'accessibilité | universel / fort contraste / monochrome / palette adaptée à une déficience précise |
@@ -278,13 +303,13 @@ Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le p
 
 ## Le seul canal qui survit
 
-Quatre outils, une seule idée dessous.
+Une seule idée sous tous les outils.
 
 Une couleur a trois composantes qu'on peut faire bouger : la teinte, la
 saturation, la clarté. Le daltonisme rouge-vert retire la teinte.
 L'impression en niveaux de gris retire la saturation. **La clarté est la
 seule qu'aucun déficit, aucune imprimante et aucun écran en plein soleil ne
-retire.** C'est donc sur elle que travaillent les quatre outils.
+retire.** C'est donc sur elle que travaillent tous les outils.
 
 L'audit de contraste ne propose pas une autre couleur. Il fige votre teinte et
 votre saturation, parcourt l'axe de clarté par centièmes, puis s'arrête à la

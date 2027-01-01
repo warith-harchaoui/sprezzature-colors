@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-``sprezzature-colors`` — the command line over this package's four tools.
+``sprezzature-colors`` — the command line over this package's tools.
 
 One front door. Until 2026-10-25 there were two, an argparse one and a click
 one, kept in step by sharing a table and a sentence; the click module imported
@@ -37,7 +37,7 @@ from sprezzature_colors._skill import skill_command
 from sprezzature_colors._tools import QUESTIONS, TOOLS, missing_extra_message
 
 #: Shown under the command list. Completion is click's, and worth saying out
-#: loud: a four-tool front door is exactly where tab completion pays off, and
+#: loud: a front door over several tools is exactly where tab completion pays off, and
 #: nobody discovers it by guessing.
 _EPILOG = """\
 Shell completion:
@@ -76,7 +76,7 @@ class _Group(envelope.Group):
 )
 @click.version_option(None, "-V", "--version", package_name="sprezzature-colors")
 def main() -> None:
-    """Front door over the four tools this package ships."""
+    """Front door over the tools this package ships."""
 
 
 @main.command(name="tools")
@@ -115,7 +115,7 @@ def _attach(name: str, module_name: str, extra: str, summary: str) -> None:
     """
     Register one tool as a sub-command.
 
-    Built in a loop rather than written out four times: the catalogue lives in
+    Built in a loop rather than written out once per tool: the catalogue lives in
     one table, so a tool added there appears on the command line without
     anybody remembering to add it in a second place.
     """

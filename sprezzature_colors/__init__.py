@@ -101,7 +101,7 @@ __email__ = "warithmetics@deraison.ai"
 #: contrast and WCAG, color spaces, palette lookup, and color psychology.
 from sprezzature_colors._skill import skill_path  # noqa: E402
 
-#: The four tools, as functions. Each lives in its command's module, which
+#: The tools, as functions. Each lives in its command's module, which
 #: imports click (and Pillow for the image one); they load on first use so
 #: that ``import sprezzature_colors`` stays the standard-library arithmetic.
 _LAZY: dict[str, tuple[str, str]] = {
@@ -117,6 +117,8 @@ _LAZY: dict[str, tuple[str, str]] = {
     "grayscale_image": ("simulate_cvd", "grayscale_image"),
     "make_grid": ("simulate_cvd", "make_grid"),
     "flatten_to_rgb": ("simulate_cvd", "flatten_to_rgb"),
+    "color_difference": ("_difference", "color_difference"),
+    "compare_series": ("series_pairs", "read_pairs"),
 }
 
 
@@ -134,7 +136,9 @@ def __getattr__(name: str) -> Any:
 
 __all__ = [
     "skill_path",
-    # the four tools, as functions (loaded on first use)
+    # the tools, as functions (loaded on first use)
+    "color_difference",
+    "compare_series",
     "audit_palette",
     "normalize_palette",
     "adjust_for_contrast",

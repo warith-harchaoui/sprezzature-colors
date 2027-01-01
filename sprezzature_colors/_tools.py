@@ -21,7 +21,7 @@ from __future__ import annotations
 #: A tool missing from this table is unreachable, or reachable and
 #: undocumented.
 #:
-#: ``extra`` is the empty string for all four tools: since 2026-11-01 every
+#: ``extra`` is the empty string for every tool: since 2026-11-01 every
 #: dependency is in the base install, Pillow for ``cvd`` included. The field
 #: stays so that :func:`missing_extra_message` can tell a missing extra from
 #: a broken install.
@@ -45,6 +45,13 @@ TOOLS: dict[str, tuple[str, str, str]] = {
         "",
         "Print the canonical palette at one accessibility level, keeping "
         "every colour's name so a consumer asking for 'Blue' still gets one.",
+    ),
+    "series": (
+        "series_pairs",
+        "",
+        "Compare the colours of a chart's series two by two, in normal vision "
+        "and under the three colour deficiencies, and name the pairs a "
+        "colour-blind reader merges. No model, no network.",
     ),
     "palette-to-tailwind": (
         "palette_to_tailwind",

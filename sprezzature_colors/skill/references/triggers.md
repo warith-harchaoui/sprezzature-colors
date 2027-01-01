@@ -37,4 +37,6 @@ Not this one when: the markup has structural defects rather than a colour questi
 - `protanopia / tritanopia`
 - `generate palette`
 - `does my link stand out from the text`
+- `do my chart colours merge for a colour-blind reader`
+- `series colours`
 

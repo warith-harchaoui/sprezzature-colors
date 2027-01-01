@@ -22,10 +22,11 @@ What ships here
 - ``POST /v1/audit``: a whole palette of roles audited, with suggested fixes.
 - ``POST /v1/levels``: a palette remapped to an accessibility level.
 - ``GET  /v1/tailwind``: a palette as a Tailwind configuration.
+- ``POST /v1/series``: the pairs of series colours a colour-blind reader merges.
 - ``POST /v1/cvd-image``: an image as a colour-blind viewer sees it.
 
-The last four are the command-line tools (``contrast``, ``levels``,
-``palette-to-tailwind``, ``cvd``) with the same options and the same
+The last five are the command-line tools (``contrast``, ``levels``,
+``palette-to-tailwind``, ``series``, ``cvd``) with the same options and the same
 defaults, so no capability is reachable from one surface only.
 
 Why these
@@ -86,6 +87,7 @@ from . import (
     WCAG_THRESHOLDS,
     apply_level,
     audit_palette,
+    compare_series,
     concept_search,
     contrast_ratio_hex,
     darken,
@@ -166,6 +168,17 @@ class CvdRequest(BaseModel):
     colors: list[str] = Field(max_length=MAX_ITEMS, description=_COLOUR_LIST)
     kinds: list[Literal["protanopia", "deuteranopia", "tritanopia"]] | None = Field(
         default=None, description="Which deficiencies to simulate. Omit for all three."
+    )
+
+
+class SeriesRequest(BaseModel):
+    """Body for ``POST /v1/series``, the input of ``sprezzature-colors-series``."""
+
+    series: dict[str, str] = Field(
+        min_length=2,
+        max_length=64,
+        description='Series names to colours, e.g. {"Sales": "#D9534F", "Costs": "Green"}. '
+        "Any CSS colour or palette name.",
     )
 
 
@@ -644,6 +657,36 @@ def tailwind(
     render = render_full_config if emit == "config" else render_brand_block
     js = render(rows, with_dark=with_dark, include_neutrals=include_neutrals, theme=theme)
     return {"theme": theme, "emit": emit, "javascript": js}
+
+
+@app.post(
+    "/v1/series",
+    tags=["accessibility"],
+    operation_id="check_series_colors",
+    summary="Find the series colours a colour-blind reader merges",
+)
+def series(request: SeriesRequest) -> dict:
+    """
+    Every pair of a chart's series colours, compared in four visions.
+
+    Call this before a chart ships, "are these series colour-blind safe", "can a
+    deuteranope tell these lines apart", or when several categories get their
+    colours. `check_contrast` compares a text with its ground; this compares the
+    data colours with each other. A pair is `merged` when it is told apart in
+    normal vision (CIEDE2000 of 9 or more) and lost under one deficiency (under
+    9, divided by more than 5), `close` when it is under 9 without that collapse,
+    `apart` otherwise. Same rule as the ``sprezzature-colors-series`` command.
+
+    Returns
+    -------
+    dict
+        ``{"threshold", "pairs": [{first, second, colors, normal, simulated,
+        worst_for, verdict}], "merged"}``, the closest pair first.
+    """
+    try:
+        return compare_series(request.series).as_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post(

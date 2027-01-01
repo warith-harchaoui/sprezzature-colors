@@ -80,6 +80,7 @@ sprezzature-colors-contrast = "sprezzature_colors_scripts.audit_contrast:main"
 sprezzature-colors-cvd = "sprezzature_colors_scripts.simulate_cvd:main"
 sprezzature-colors-levels = "sprezzature_colors_scripts.accessibility_levels:main"
 sprezzature-colors-palette-to-tailwind = "sprezzature_colors_scripts.palette_to_tailwind:main"
+sprezzature-colors-series = "sprezzature_colors_scripts.series_pairs:main"
 
 [project.urls]
 Homepage = "https://sprezzature.ai/"
