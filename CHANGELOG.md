@@ -30,6 +30,23 @@
   whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
   Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
   every other machine takes the latest.
+- A palette name is the house colour in `sprezzature-colors-contrast`, in
+  `POST /v1/audit` and for `sprezzature-colors-levels --bg`, as it already was
+  everywhere else. They read `"Blue"` as CSS blue: 8.59 on white, a pass, where the
+  house blue gives 3.52.
+- `sprezzature-colors-levels --csv` reads a table saved by Excel as "CSV UTF-8" and
+  `sprezzature-colors-contrast --palette` a JSON saved by Notepad. Both open with a
+  byte-order mark, which hid the first column or stopped the JSON reader.
+- A colour `sprezzature-colors-levels --csv` cannot read exits 2 and names its row.
+  The command blamed `--bg`, or printed the rows before it and exited 1. A row
+  whose `Hexcode` is a CSS or palette name was dropped without a word; it is read.
+- `lab()`, `lch()` and `color()` are refused with the list of forms that are read.
+  The message said they were no CSS colour.
+- `SPREZZATURE_COLORS_PORT=abc` is a usage error for `sprezzature-colors-mcp`, not a
+  traceback that hid `--help` too.
+- The documents name the MCP tool `check_series_colors`, the sub-commands `check`,
+  `simulate`, `adjust`, `palette`, `psychology` and `concepts` in TRIGGERS.md. The
+  first example of EXAMPLES.md shows the ratios of the present palette.
 
 ## [1.6.0] — 2026-12-29
 

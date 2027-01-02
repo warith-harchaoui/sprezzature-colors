@@ -189,7 +189,7 @@ sprezzature-colors-levels --level high-contrast
 #                       deuteranopia, protanopia, tritanopia
 ```
 
-Chaque ligne affiche le nom de la couleur, son code hexadécimal à ce niveau, et son contraste sur le fond. `--bg` fixe ce fond, toute couleur CSS, blanc par défaut. Sur un fond sombre (`--bg '#1C1C1E'`, la surface du thème sombre), les marques s'éclaircissent au lieu de s'assombrir. `--theme corporate|academic|print` choisit la palette (entreprise par défaut). `--csv` lit un autre fichier de palette, avec une colonne `Base` ou `Name` et une colonne `Hexcode` ; un fichier illisible, ou sans ces colonnes, sort en 2.
+Chaque ligne affiche le nom de la couleur, son code hexadécimal à ce niveau et son contraste sur le fond. `--bg` fixe ce fond, un nom de la palette ou toute couleur CSS, blanc par défaut. Sur un fond sombre (`--bg '#1C1C1E'`, la surface du thème sombre), les marques s'éclaircissent au lieu de s'assombrir. `--theme corporate|academic|print` choisit la palette (entreprise par défaut). `--csv` lit un autre fichier de palette, avec une colonne `Base` ou `Name` et une colonne `Hexcode` ; un fichier illisible, sans ces colonnes ou avec une couleur illisible, sort en 2.
 
 ---
 
@@ -240,7 +240,7 @@ uvicorn sprezzature_colors.api:app --host 0.0.0.0 --port 8000
 curl -X POST localhost:8000/v1/contrast \
      -H 'content-type: application/json' \
      -d '{"pairs":[{"foreground":"#595959","background":"#ffffff"}]}'
-# {"results":[{"foreground":"#595959","background":"#ffffff","ratio":7.0,
+# {"results":[{"foreground":"#595959","background":"#FFFFFF","ratio":7.0,
 #   "level":"AA","size":"normal","required":4.5,"passes":true}]}
 ```
 
@@ -279,7 +279,7 @@ sprezzature-colors-mcp                       # 127.0.0.1:8000
 sprezzature-colors-mcp --host 0.0.0.0 --port 9000
 ```
 
-Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le point d'accès MCP sous `/mcp`, à côté des routes HTTP. L'`operation_id` de chaque route est le nom de l'outil MCP : les outils sont donc `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind` et `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` et `SPREZZATURE_COLORS_PORT` fixent les valeurs par défaut. L'image Docker lance ce même serveur : `docker compose up` donne aussi `/mcp`.
+Le serveur enveloppe la même application FastAPI avec fastapi-mcp et monte le point d'accès MCP sous `/mcp`, à côté des routes HTTP. L'`operation_id` de chaque route est le nom de l'outil MCP : les outils sont donc `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind`, `check_series_colors` et `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` et `SPREZZATURE_COLORS_PORT` fixent les valeurs par défaut. L'image Docker lance ce même serveur : `docker compose up` donne aussi `/mcp`.
 
 ---
 

@@ -70,7 +70,7 @@ line. Over HTTP and MCP the same jobs take and return the content itself.
 | `sprezzature-colors-contrast` | "audit this palette file" | `--palette`, `--target`, `--fix`, `--json`, `--all-pairs` | one line per pair; exit 1 on any failing pair, 2 when nothing could be checked |
 | `sprezzature-colors-cvd` | "show me this screenshot as a colour-blind viewer sees it" | an image, `--types`, `--grid`, `--grayscale`, `--out` | PNG files beside the source, always named `.png` |
 | `sprezzature-colors-series` | "check the colours of my chart" | `NAME=COLOUR` or colours, `--theme`, `--all`, `--json` | one line per pair to look at; exit 1 when a pair merges, 2 with fewer than two colours |
-| `sprezzature-colors-levels` | "the palette at this accessibility level" | `--level`, `--csv` | name, hex and contrast against white, per colour |
+| `sprezzature-colors-levels` | "the palette at this accessibility level" | `--level`, `--theme`, `--csv`, `--bg` | name, hex and contrast against the background (white by default), per colour |
 | `sprezzature-colors-palette-to-tailwind` | "the palette as Tailwind tokens" | `--emit`, `--with-dark`, `--include-neutrals`, `--theme`, `--out` | a `brand` block or a full `tailwind.config.js` |
 | `sprezzature-colors tools` | "which colour tools run on this machine" | nothing | one line per tool, ready or not |
 | `sprezzature-colors-skill` | "is the colour skill installed", "update the skill" | `--install`, `--agent claude\|opencode`, `--path` | whether the copy under `~/.claude/skills` (or `~/.opencode/skills`) is in step; with `--install`, the copy refreshed |
@@ -91,12 +91,12 @@ makes for each page) are served by the FastAPI app `sprezzature_colors.api`.
 | Job | Library (`import sprezzature_colors as sc`) | CLI | HTTP route | MCP tool (`operation_id`) |
 |---|---|---|---|---|
 | Server liveness | — | — | `GET /health` | `health` |
-| The house palette | `sc.load_palette()`, `sc.palette_names()`, `sc.name_to_hex()` | — | `GET /v1/palette` | `get_palette` |
-| WCAG contrast | `sc.contrast_ratio_hex()`, `sc.meets_wcag()` | `sprezzature-colors-contrast` (`contrast`) | `POST /v1/contrast` | `check_contrast` |
-| Colour-vision simulation | `sc.simulate_pixel()`, `sc.CVD_MATRICES` | `sprezzature-colors-cvd` (`cvd`), on images | `POST /v1/cvd` on colours, `POST /v1/cvd-image` on an image | `simulate_color_blindness`, `simulate_image_color_blindness` |
-| Perceptual lighten / darken | `sc.lighten()`, `sc.darken()` | — | `POST /v1/adjust` | `adjust_lightness` |
-| Colour → connotations | `sc.psychology_for()`, `sc.emotions()` | — | `GET /v1/psychology/{color}` | `get_color_psychology` |
-| Concept → colours | `sc.concept_search()`, `sc.emotion_to_hex()` | — | `GET /v1/concepts?keyword=` | `search_concepts` |
+| The house palette | `sc.load_palette()`, `sc.palette_names()`, `sc.name_to_hex()` | `sprezzature-colors palette` | `GET /v1/palette` | `get_palette` |
+| WCAG contrast | `sc.contrast_ratio_hex()`, `sc.meets_wcag()`, `sc.audit_palette()` | `sprezzature-colors check` for a pair, `sprezzature-colors-contrast` (`contrast`) for a palette file | `POST /v1/contrast`, `POST /v1/audit` | `check_contrast`, `audit_palette` |
+| Colour-vision simulation | `sc.simulate_pixel()`, `sc.CVD_MATRICES` | `sprezzature-colors simulate` on colours, `sprezzature-colors-cvd` (`cvd`) on images | `POST /v1/cvd` on colours, `POST /v1/cvd-image` on an image | `simulate_color_blindness`, `simulate_image_color_blindness` |
+| Perceptual lighten / darken | `sc.lighten()`, `sc.darken()` | `sprezzature-colors adjust` | `POST /v1/adjust` | `adjust_lightness` |
+| Colour → connotations | `sc.psychology_for()`, `sc.emotions()` | `sprezzature-colors psychology` | `GET /v1/psychology/{color}` | `get_color_psychology` |
+| Concept → colours | `sc.concept_search()`, `sc.emotion_to_hex()` | `sprezzature-colors concepts` | `GET /v1/concepts?keyword=` | `search_concepts` |
 | Series a colour-blind reader merges | `sc.compare_series()`, `sc.color_difference()` | `sprezzature-colors-series` (`series`) | `POST /v1/series` | `check_series_colors` |
 | Palette remapped to an accessibility level | `sc.apply_level()` | `sprezzature-colors-levels` (`levels`) | `POST /v1/levels` | `apply_accessibility_level` |
 | Palette CSV → Tailwind config | `sc.apple_palette()`, `sc.academic_palette()` (data only) | `sprezzature-colors-palette-to-tailwind` (`palette-to-tailwind`) | `GET /v1/tailwind` | `export_tailwind` |

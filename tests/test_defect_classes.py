@@ -387,3 +387,104 @@ def test_a_colour_means_the_same_thing_on_every_surface() -> None:
     assert cli["foreground"] == http["foreground"] == "#0088FF"
     assert cli["ratio"] == http["ratio"]
     assert out.exit_code == 1  # 3.52:1 fails AA normal
+
+
+# ------------------------------------- one name, one colour (2027-01-02)
+
+
+def _audit_one(tmp_path: Path, palette: dict[str, str], capsys) -> dict:
+    import audit_contrast
+
+    path = tmp_path / "palette.json"
+    path.write_text(json.dumps(palette), encoding="utf-8")
+    audit_contrast.main(["--palette", str(path), "--json", "--fix"])
+    return json.loads(capsys.readouterr().out)["data"]["pairs"][0]
+
+
+def test_a_palette_name_is_the_house_colour_in_the_audit(tmp_path: Path, capsys) -> None:
+    """``"Blue"`` was CSS blue here (8.59, a pass) and the house blue in ``check`` (3.52)."""
+    pair = _audit_one(tmp_path, {"label-a": "Blue", "surface-b": "white"}, capsys)
+    assert pair["fg"]["hex"] == "#0088FF" and pair["bg"]["hex"] == "white"
+    assert pair["ratio"] == 3.52 and pair["passes"] is False
+
+
+def test_a_palette_name_is_the_house_colour_as_a_background() -> None:
+    import accessibility_levels
+
+    out = CliRunner().invoke(accessibility_levels._command, ["--bg", "Blue"], standalone_mode=False)
+    assert "contrast-vs-#0088FF" in out.output
+
+
+def test_a_colour_form_left_out_is_not_called_no_css_colour() -> None:
+    """``lab()`` is CSS: the message has to say which forms are read."""
+    with pytest.raises(ValueError, match=r"oklch\(\)"):
+        sc.resolve_color("lab(50% 40 59.5)")
+
+
+# --------------------------------------------------- files from a spreadsheet
+
+
+def test_a_file_saved_with_a_byte_order_mark_is_read(tmp_path: Path, capsys) -> None:
+    """Excel's "CSV UTF-8" and Notepad write one: the first column was not found."""
+    import accessibility_levels
+    import audit_contrast
+
+    table = tmp_path / "palette.csv"
+    table.write_text("Base,Hexcode\r\nRouge,#FF0000\r\n", encoding="utf-8-sig", newline="")
+    assert accessibility_levels.main(["--csv", str(table)]) == 0
+    assert "#FF0000" in capsys.readouterr().out
+    roles = tmp_path / "palette.json"
+    roles.write_text('{"label-a": "#000", "surface-b": "#fff"}', encoding="utf-8-sig")
+    assert audit_contrast.main(["--palette", str(roles)]) == 0
+
+
+@pytest.mark.parametrize("level", ["universal", "high-contrast"])
+def test_a_bad_colour_in_a_table_is_blamed_on_the_table(tmp_path: Path, capsys, level: str) -> None:
+    """It printed the rows before the bad one and exited 1, or blamed ``--bg``."""
+    import accessibility_levels
+
+    table = tmp_path / "palette.csv"
+    table.write_text("Base,Hexcode\nRouge,#FF0000\nBleu,#ZZ00FF\n", encoding="utf-8")
+    assert accessibility_levels.main(["--csv", str(table), "--level", level]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "palette.csv" in err and "Bleu" in err and "--bg" not in err
+
+
+def test_a_css_name_in_a_table_is_not_dropped(tmp_path: Path, capsys) -> None:
+    import accessibility_levels
+
+    table = tmp_path / "palette.csv"
+    table.write_text("Base,Hexcode\nCuir,sienna\nMer,Blue\n", encoding="utf-8")
+    assert accessibility_levels.main(["--csv", str(table)]) == 0
+    out = capsys.readouterr().out
+    assert "#A0522D" in out and "#0088FF" in out  # CSS sienna, the house blue
+
+
+# ------------------------------------------------------- the MCP server's port
+
+
+def test_a_port_that_is_no_number_is_a_usage_error(monkeypatch, capsys) -> None:
+    """``int()`` on the environment variable raised before ``--help`` could answer."""
+    pytest.importorskip("fastapi_mcp")
+    from sprezzature_colors.mcp import main
+
+    monkeypatch.setenv("SPREZZATURE_COLORS_PORT", "abc")
+    with pytest.raises(SystemExit) as stop:
+        main([])
+    assert stop.value.code == 2
+    assert "'abc' is not a valid integer" in capsys.readouterr().err
+
+
+def test_the_documents_name_every_mcp_tool() -> None:
+    """Three documents list the tools; ``check_series_colors`` was missing from them."""
+    from sprezzature_colors.api import app
+
+    tools = {
+        op["operationId"] for path in app.openapi()["paths"].values() for op in path.values()
+    }
+    root = Path(__file__).resolve().parent.parent
+    for name in ("README.md", "LISEZMOI.md", "sprezzature_colors/skill/SKILL.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        listing = next(p for p in text.split("\n") if "`health`, `get_palette`" in p)
+        assert sorted(t for t in tools if f"`{t}`" not in listing) == [], name

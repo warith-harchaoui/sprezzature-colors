@@ -861,7 +861,12 @@ def resolve_color(value: str) -> str:
     try:
         return color_to_hex(value)
     except ValueError:
-        raise ValueError(f"{value!r} is neither a CSS colour nor a palette name") from None
+        # The forms are named: ``lab()`` is CSS too, and "neither a CSS colour"
+        # said the caller had mistyped one.
+        raise ValueError(
+            f"{value!r} is neither a palette name nor a colour read here: hex, rgb(), "
+            "hsl(), hwb(), oklab(), oklch() or a CSS name"
+        ) from None
 
 
 def psychology_for(name_or_hex: str) -> dict[str, list[str]] | None:

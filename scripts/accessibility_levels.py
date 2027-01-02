@@ -62,7 +62,6 @@ from _colors import (  # noqa: E402
     _REFERENCES_DIR,  # source-tree vs. installed-package path, resolved once
     CVD_MATRICES,
     THEMES,
-    color_to_hex,
     contrast_ratio_hex,
     linear_to_oklab,
     oklab_to_linear,
@@ -70,6 +69,7 @@ from _colors import (  # noqa: E402
     oklch_to_oklab,
     parse_hex,
     parse_hex_linear,
+    resolve_color,
     simulate_pixel,
     srgb_to_linear,
     to_hex,
@@ -289,7 +289,7 @@ def apply_level(
     "--bg",
     default="#FFFFFF",
     show_default=True,
-    help="Background the marks sit on, any CSS colour. A dark one (the dark "
+    help="Background the marks sit on, a palette name or any CSS colour. A dark one (the dark "
     "theme's surface) moves the marks lighter instead of darker.",
 )
 def _command(level: str, theme: str, csv_path: Path | None, bg: str) -> int:
@@ -313,20 +313,25 @@ def _preview(level: str, csv_path: Path, bg: str = "#FFFFFF") -> int:
     # The same exit 2 as an audit with nothing to check.
     base: dict[str, str] = {}
     try:
-        with csv_path.open(encoding="utf-8", newline="") as fh:
+        # ``utf-8-sig``: Excel's "CSV UTF-8" opens with a byte-order mark, which
+        # became part of the first column's name.
+        with csv_path.open(encoding="utf-8-sig", newline="") as fh:
             for row in csv.DictReader(fh):
                 # Base in palette.csv, Name in the site's palette-<theme>.csv.
                 name = (row.get("Base") or row.get("Name") or "").strip()
                 hexv = (row.get("Hexcode") or "").strip()
-                if name and hexv.startswith("#"):
-                    base[name] = hexv.upper()
+                if name and hexv:
+                    try:
+                        base[name] = resolve_color(hexv)
+                    except ValueError as exc:
+                        raise ValueError(f"{name}: {exc}") from exc
         if not base:
-            raise ValueError("no row has both a Base (or Name) and a #Hexcode")
+            raise ValueError("no row has both a Base (or Name) and a Hexcode")
     except (OSError, ValueError, csv.Error) as exc:
         sys.stderr.write(f"sprezzature-colors-levels: cannot read {csv_path}: {exc}.\n")
         return 2
     try:
-        bg_hex = color_to_hex(bg)
+        bg_hex = resolve_color(bg)
         leveled = apply_level(base, level, bg=bg_hex)
     except ValueError as exc:
         sys.stderr.write(f"sprezzature-colors-levels: --bg {bg!r}: {exc}\n")

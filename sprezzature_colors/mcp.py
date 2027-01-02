@@ -156,7 +156,9 @@ else:
         @click.option(
             "--port",
             type=int,
-            default=int(os.environ.get("SPREZZATURE_COLORS_PORT", "8000")),
+            # Kept as text: click converts it with the option's own type, so a
+            # value that is no number is a usage error and not a traceback.
+            default=os.environ.get("SPREZZATURE_COLORS_PORT", "8000"),
             show_default=True,
             help="Port to bind.",
         )

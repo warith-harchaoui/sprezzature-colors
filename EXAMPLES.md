@@ -18,12 +18,12 @@ Output (text, abridged), on the built-in default palette:
 ```
 Target ratio: 4.5
 
-  ✗             brand-blue  on         surface-primary   ratio 4.02
-  ✓             brand-blue  on    surface-primary-dark   ratio 5.23
-  ✗             brand-blue  on       surface-secondary   ratio 3.60
+  ✗             brand-blue  on         surface-primary   ratio 3.52
+  ✓             brand-blue  on    surface-primary-dark   ratio 5.97
+  ✗             brand-blue  on       surface-secondary   ratio 3.15
   ...
 
-34 pass, 22 fail.
+37 pass, 19 fail.
 ```
 
 Exit code: `1` (at least one pair failed). `0` means every checked pair passed.
@@ -66,7 +66,7 @@ only paired with dark surfaces. Pass `--all-pairs` for the full cross-product.
 Keys must start with `label-`, `brand-` or `surface-`. Any other key is
 ignored, and a palette with no matching key is reported on standard error
 with exit code `2`: nothing was checked, so nothing passed. A file that is
-missing, not JSON, or holds a colour that is not hex exits `2` the same way.
+missing, not JSON, or holds a colour it cannot read exits `2` the same way.
 
 ## JSON output for continuous integration
 

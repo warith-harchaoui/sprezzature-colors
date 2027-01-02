@@ -44,7 +44,7 @@ sprezzature-colors-contrast --json
 sprezzature-colors-contrast --all-pairs
 ```
 
-Exit code is `0` when every checked pair passes, `1` when any pair fails, `2` when nothing could be checked: no pair in the palette, or a palette it cannot read (missing file, not JSON (JavaScript Object Notation, a text format of named fields), a colour that is not hex). The exit code is the same regardless of `--fix`; the script reports the failures even when it suggests alternatives.
+Exit code is `0` when every checked pair passes, `1` when any pair fails, `2` when nothing could be checked: no pair in the palette, or a palette it cannot read (missing file, not JSON (JavaScript Object Notation, a text format of named fields), a colour that is neither a palette name nor CSS). The exit code is the same regardless of `--fix`; the script reports the failures even when it suggests alternatives.
 
 ## Palette format
 

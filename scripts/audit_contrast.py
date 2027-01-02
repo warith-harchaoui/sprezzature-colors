@@ -71,6 +71,7 @@ from _colors import (  # noqa: E402
     contrast_ratio_hex,
     flatten_alpha,
     linear_to_oklab,
+    name_to_hex,
     oklab_to_linear,
     oklab_to_oklch,
     oklch_to_oklab,
@@ -177,6 +178,18 @@ def _shown(value: str) -> str:
     return v.upper() if v.startswith("#") else v
 
 
+def _house(value: str) -> str:
+    """A palette name as its hex, anything else as written.
+
+    ``"Blue"`` is the house blue on every surface, and this audit read it as
+    CSS blue: 8.59 on white, a pass, where ``check`` answers 3.52.
+    """
+    try:
+        return name_to_hex(value)
+    except KeyError:
+        return value
+
+
 def normalize_palette(raw: dict) -> dict[str, str]:
     """
     Flatten a nested palette to ``{role: hex}``.
@@ -274,6 +287,7 @@ def audit(
     ``fg``, ``bg``, ``ratio``, ``passes``, and optionally ``suggested``.
     """
     out: list[dict] = []
+    palette = {role: _house(value) for role, value in palette.items()}
     for fg_role, fg_hex in palette.items():
         if not is_foreground(fg_role):
             continue
@@ -334,7 +348,7 @@ def _read_bounded(path: Path) -> str:
         data = fh.read(MAX_PALETTE_BYTES + 1)
     if len(data) > MAX_PALETTE_BYTES:
         raise ValueError(f"{path} is larger than {MAX_PALETTE_BYTES} bytes, not a palette")
-    return data.decode("utf-8")
+    return data.decode("utf-8-sig")  # Notepad saves JSON behind a byte-order mark
 
 
 @sprezzature_command(

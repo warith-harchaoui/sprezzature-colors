@@ -197,7 +197,7 @@ sprezzature-colors-levels --level high-contrast
 #                   deuteranopia, protanopia, tritanopia
 ```
 
-Each line prints the color name, its hex at that level, and its contrast against the background. `--bg` sets that background, any CSS color, white by default: on a dark one (`--bg '#1C1C1E'`, the dark theme's surface) the marks move lighter instead of darker. `--theme corporate|academic|print` picks the palette (corporate by default). `--csv` reads another palette file with a `Base` or `Name` column and a `Hexcode` column; a file it cannot read, or without those columns, exits 2.
+Each line prints the color name, its hex at that level and its contrast against the background. `--bg` sets that background, a palette name or any CSS color, white by default: on a dark one (`--bg '#1C1C1E'`, the dark theme's surface) the marks move lighter instead of darker. `--theme corporate|academic|print` picks the palette (corporate by default). `--csv` reads another palette file with a `Base` or `Name` column and a `Hexcode` column; a file it cannot read exits 2, as does one without those columns or with a color it cannot read.
 
 ---
 
@@ -248,7 +248,7 @@ uvicorn sprezzature_colors.api:app --host 0.0.0.0 --port 8000
 curl -X POST localhost:8000/v1/contrast \
      -H 'content-type: application/json' \
      -d '{"pairs":[{"foreground":"#595959","background":"#ffffff"}]}'
-# {"results":[{"foreground":"#595959","background":"#ffffff","ratio":7.0,
+# {"results":[{"foreground":"#595959","background":"#FFFFFF","ratio":7.0,
 #   "level":"AA","size":"normal","required":4.5,"passes":true}]}
 ```
 
@@ -287,7 +287,7 @@ sprezzature-colors-mcp                       # 127.0.0.1:8000
 sprezzature-colors-mcp --host 0.0.0.0 --port 9000
 ```
 
-The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoint at `/mcp`, beside the HTTP routes. Each route's `operation_id` is the MCP tool name, so the tools are `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind` and `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` and `SPREZZATURE_COLORS_PORT` set the defaults. The Docker image runs this same server, so `docker compose up` gives you `/mcp` as well.
+The server wraps the same FastAPI app with fastapi-mcp and mounts the MCP endpoint at `/mcp`, beside the HTTP routes. Each route's `operation_id` is the MCP tool name, so the tools are `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind`, `check_series_colors` and `simulate_image_color_blindness`. `SPREZZATURE_COLORS_HOST` and `SPREZZATURE_COLORS_PORT` set the defaults. The Docker image runs this same server, so `docker compose up` gives you `/mcp` as well.
 
 ---
 

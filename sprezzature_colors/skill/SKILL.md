@@ -34,12 +34,12 @@ metadata:
 | Surface | Entry point |
 |---|---|
 | Library | `import sprezzature_colors as sc` |
-| Command line | `sprezzature-colors <tool>` (click front door: the tools `contrast`, `cvd`, `series`, `levels`, `palette-to-tailwind`; the colour questions `check`, `simulate`, `adjust`, `palette`, `psychology`, `concepts`; then `tools`, `skill`), or `sprezzature-colors-contrast`, `-cvd`, `-levels`, `-palette-to-tailwind` |
+| Command line | `sprezzature-colors <tool>` (click front door: the tools `contrast`, `cvd`, `series`, `levels`, `palette-to-tailwind`; the colour questions `check`, `simulate`, `adjust`, `palette`, `psychology`, `concepts`; then `tools`, `skill`), or `sprezzature-colors-contrast`, `-cvd`, `-series`, `-levels`, `-palette-to-tailwind` |
 | HTTP (HyperText Transfer Protocol, the language a browser and a server speak each time a page loads) API (application programming interface, the requests one program can send another, such as render this chart) | `uvicorn sprezzature_colors.api:app`, or `docker compose up` in the package repository |
 | MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server | `sprezzature-colors-mcp` (default `127.0.0.1:8000`, endpoint `/mcp`) |
 | Skill | this file, shipped in the package at `sprezzature_colors/skill/` (`sprezzature_colors.skill_path()`); `sprezzature-colors-skill [--install] [--agent claude\|opencode] [--path]`, or `sprezzature-colors skill` |
 
-The MCP tools are the routes' `operation_id`s: `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind`, `simulate_image_color_blindness` (image in base64, at most 12 megapixels). Every capability is on every surface, with the same defaults. Wherever a colour is taken, any CSS colour is read (hex including `#RGBA`, `rgb()`, `hsl()`, `hwb()`, `oklab()`, `oklch()`, the CSS names, `transparent`) as well as a palette name, and the palette name wins: `"Blue"` is the house blue #0088FF, `"red"` the house red #FF383C, on every surface. `lab()`, `lch()` and `color()` are refused.
+The MCP tools are the routes' `operation_id`s: `health`, `get_palette`, `check_contrast`, `simulate_color_blindness`, `adjust_lightness`, `get_color_psychology`, `search_concepts`, `audit_palette`, `apply_accessibility_level`, `export_tailwind`, `check_series_colors`, `simulate_image_color_blindness` (image in base64, at most 12 megapixels). Every capability is on every surface, with the same defaults. Wherever a colour is taken, any CSS colour is read (hex including `#RGBA`, `rgb()`, `hsl()`, `hwb()`, `oklab()`, `oklch()`, the CSS names, `transparent`) as well as a palette name. The palette name wins: `"Blue"` is the house blue #0088FF, `"red"` the house red #FF383C, on every surface. `lab()`, `lch()` and `color()` are refused.
 
 # sprezzature-colors — color audit, curation, and perceptual transforms
 
@@ -265,7 +265,7 @@ sub-command of the `sprezzature-colors` front door.
 | `series_pairs.py` → `sprezzature-colors-series` | click (base install) | Every pair of series colours in four visions, CIEDE2000 (`_difference.py`), exit 1 on a merged pair. |
 | `accessibility_levels.py` → `sprezzature-colors-levels` | click (base install) | The palette at one of six accessibility levels, same names. |
 | `_colors.py` | stdlib only | Shared color primitives: sRGB ↔ linear, hex ↔ RGB, OKLab / OKLCH, WCAG, CVD matrices, perceptual lighten / darken, palette accessors, `Color` class. Internal helper; not invoked directly via the CLI (command-line interface, a program you run by typing a command in a terminal) router. |
-| `palette_to_tailwind.py` → `sprezzature-colors-palette-to-tailwind` | click (base install) | Render `references/palette.csv` as a Tailwind v3+ `theme.extend.colors` block (`--emit theme`, default) or a complete `tailwind.config.js` (`--emit config`). Optional `--with-dark` for OKLCH-derived dark-mode variants; `--include-neutrals` opts in to Brown / Black / Gray / White. The make-side counterpart to `sprezzature-colors-contrast`: closes the CSV → emitted-config loop so brand tokens cannot drift. |
+| `palette_to_tailwind.py` → `sprezzature-colors-palette-to-tailwind` | click (base install) | Render `references/palette.csv` as a Tailwind v3+ `theme.extend.colors` block (`--emit theme`, default) or a complete `tailwind.config.js` (`--emit config`). Optional `--with-dark` for OKLCH-derived dark-mode variants; `--include-neutrals` opts in to Brown / Black / Gray. The make-side counterpart to `sprezzature-colors-contrast`: closes the CSV → emitted-config loop so brand tokens cannot drift. |
 
 ## Companion skills
 
